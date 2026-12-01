@@ -1,6 +1,10 @@
-// GroupKaki — main app logic
-const { SUPABASE_URL, SUPABASE_ANON_KEY } = window.GK_CONFIG;
-const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+// GroupKaki — main app logic (Firebase Firestore)
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getFirestore, collection, doc, addDoc, getDoc, getDocs, updateDoc, deleteDoc, writeBatch, orderBy, query, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+const fdb = getFirestore(initializeApp(window.GK_CONFIG));
+const col = (...p) => collection(fdb, "groups", ...p);
+const now = () => new Date().toISOString();
 const $ = (s) => document.querySelector(s);
 const groupId = new URLSearchParams(location.search).get("g");
 let members = [], tasks = [], aiTasks = [];
@@ -13,24 +17,27 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 async function createGroup(e) {
   e.preventDefault();
   const f = new FormData(e.target);
-  const { data: g, error } = await db.from("groups")
-    .insert({ name: f.get("name"), subject: f.get("subject"), due_date: f.get("due_date") })
-    .select().single();
-  if (error) return alert(error.message);
-  const names = f.get("members").split("\n").map((n) => n.trim()).filter(Boolean);
-  await db.from("members").insert(names.map((name) => ({ group_id: g.id, name })));
-  location.href = `?g=${g.id}`;
+  try {
+    const g = await addDoc(collection(fdb, "groups"), { name: f.get("name"), subject: f.get("subject"), due_date: f.get("due_date"), created_at: now() });
+    const names = f.get("members").split("\n").map((n) => n.trim()).filter(Boolean);
+    const b = writeBatch(fdb);
+    names.forEach((name, i) => b.set(doc(col(g.id, "members")), { name, order: i }));
+    await b.commit();
+    location.href = `?g=${g.id}`;
+  } catch (err) { alert(err.message); }
 }
 
 // ---------- Board ----------
 async function loadBoard() {
-  const [{ data: g }, m, t] = await Promise.all([
-    db.from("groups").select("*").eq("id", groupId).single(),
-    db.from("members").select("*").eq("group_id", groupId).order("created_at"),
-    db.from("tasks").select("*").eq("group_id", groupId).order("created_at"),
+  const [gs, ms, ts] = await Promise.all([
+    getDoc(doc(fdb, "groups", groupId)),
+    getDocs(query(col(groupId, "members"), orderBy("order"))),
+    getDocs(query(col(groupId, "tasks"), orderBy("created_at"))),
   ]);
-  if (!g) { $("#boardView").innerHTML = "<p class='card'>Group not found.</p>"; return; }
-  members = m.data || []; tasks = t.data || [];
+  if (!gs.exists()) { $("#boardView").innerHTML = "<p class='card'>Group not found.</p>"; return; }
+  const g = gs.data();
+  members = ms.docs.map((d) => ({ id: d.id, ...d.data() }));
+  tasks = ts.docs.map((d) => ({ id: d.id, ...d.data() }));
 
   $("#gName").textContent = g.name;
   $("#gSubject").textContent = g.subject || "";
@@ -71,22 +78,19 @@ function render() {
 async function addTask(e) {
   e.preventDefault();
   const f = new FormData(e.target);
-  const { data, error } = await db.from("tasks").insert({
-    group_id: groupId, title: f.get("title"),
-    owner_id: f.get("owner_id") || null, deadline: f.get("deadline") || null,
-  }).select().single();
-  if (error) return alert(error.message);
-  tasks.push(data); e.target.reset(); render();
+  const t = { title: f.get("title"), owner_id: f.get("owner_id") || null, deadline: f.get("deadline") || null, status: "todo", created_at: now() };
+  try { const r = await addDoc(col(groupId, "tasks"), t); tasks.push({ id: r.id, ...t }); e.target.reset(); render(); }
+  catch (err) { alert(err.message); }
 }
 
 async function onBoardClick(e) {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.to) {
-    await db.from("tasks").update({ status: b.dataset.to }).eq("id", b.dataset.id);
+    await updateDoc(doc(col(groupId, "tasks"), b.dataset.id), { status: b.dataset.to });
     tasks.find((t) => t.id === b.dataset.id).status = b.dataset.to;
   } else if (b.dataset.del) {
     if (!confirm("Delete this task?")) return;
-    await db.from("tasks").delete().eq("id", b.dataset.del);
+    await deleteDoc(doc(col(groupId, "tasks"), b.dataset.del));
     tasks = tasks.filter((t) => t.id !== b.dataset.del);
   }
   render();
@@ -113,10 +117,14 @@ async function aiGenerate() {
 
 async function aiAdd() {
   const byName = (n) => members.find((m) => m.name.toLowerCase() === String(n || "").toLowerCase())?.id || null;
-  const rows = aiTasks.map((t) => ({ group_id: groupId, title: t.title, owner_id: byName(t.owner), deadline: t.deadline || null }));
-  const { data, error } = await db.from("tasks").insert(rows).select();
-  if (error) return alert(error.message);
-  tasks.push(...data); render(); $("#aiDialog").close();
+  const b = writeBatch(fdb);
+  aiTasks.forEach((t, i) => {
+    const ref = doc(col(groupId, "tasks"));
+    const row = { title: t.title, owner_id: byName(t.owner), deadline: t.deadline || null, status: "todo", created_at: new Date(Date.now() + i).toISOString() };
+    b.set(ref, row); tasks.push({ id: ref.id, ...row });
+  });
+  try { await b.commit(); } catch (err) { return alert(err.message); }
+  render(); $("#aiDialog").close();
   $("#aiText").value = ""; $("#aiPreview").innerHTML = ""; $("#aiStatus").textContent = "";
 }
 

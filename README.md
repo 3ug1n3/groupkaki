@@ -12,9 +12,9 @@ Built for ILMUcode: Jom Bina (1–8 Dec 2026). First users: my UCCG1003 IoT assi
 - ✨ Paste the brief or WhatsApp chat → ILMU generates tasks
 
 ## Tech
-Plain HTML/CSS/JS · Supabase (database) · Vercel (hosting + serverless API) · ILMU model
+Plain HTML/CSS/JS · Firebase Firestore (database) · Vercel (hosting + serverless API) · ILMU model
 
 ## Setup
-1. Create a Supabase project, run `supabase.sql` in the SQL Editor.
-2. Put the project URL and anon key in `config.js`.
+1. Create a Firebase project, add a Web app, enable Firestore, and paste `firestore.rules` into Firestore > Rules.
+2. Put the web app config in `config.js`.
 3. Deploy to Vercel; add `ILMU_API_URL`, `ILMU_API_KEY`, `ILMU_MODEL` env vars.

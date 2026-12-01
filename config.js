@@ -1,5 +1,7 @@
-// Fill these in from Supabase > Project Settings > API
+// Fill these in from Firebase Console > Project settings > Your apps > Web app config
 window.GK_CONFIG = {
-  SUPABASE_URL: "https://YOUR-PROJECT.supabase.co",
-  SUPABASE_ANON_KEY: "YOUR-ANON-KEY",
+  apiKey: "YOUR-API-KEY",
+  authDomain: "YOUR-PROJECT.firebaseapp.com",
+  projectId: "YOUR-PROJECT",
+  appId: "YOUR-APP-ID",
 };
