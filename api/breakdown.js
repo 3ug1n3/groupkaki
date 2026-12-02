@@ -8,11 +8,15 @@ export default async function handler(req, res) {
   const { text, members = [], today } = req.body || {};
   if (!text) return res.status(400).json({ error: "No text" });
 
-  const prompt = `You split Malaysian university group assignments into tasks.
-Input may be an assignment brief or a WhatsApp chat in English, Malay or Manglish.
-Group members: ${members.join(", ") || "unknown"}. Today: ${today}.
-Return ONLY JSON: {"tasks":[{"title":"short action","owner":"member name or null","deadline":"YYYY-MM-DD or null"}]}
-Use an owner only if the text says who does it. Keep 3-12 tasks.
+  const { dueDate } = req.body || {};
+  const prompt = `You plan Malaysian university group assignments.
+The input is an assignment question/brief (or a WhatsApp discussion) in English, Malay or Manglish.
+Group members: ${members.join(", ") || "unknown"}. Today: ${today}. Final submission date: ${dueDate || "unknown"}.
+1. Break the assignment into 6-15 concrete tasks that follow its parts, questions and marks (mention marks in the title when given, e.g. "Part B Section C: Methodology (20m)").
+2. Include finishing tasks such as cover sheet, formatting, proofreading and submission if the brief mentions them.
+3. Share the work FAIRLY between the members by effort and marks, not just by count. If the text already says who does what, follow it.
+4. Give each task a deadline between today and the final submission date, ordered sensibly, leaving the last 1-2 days for compiling and checking.
+Return ONLY JSON: {"tasks":[{"title":"short action","owner":"exact member name","deadline":"YYYY-MM-DD"}]}
 
 INPUT:
 ${text}`;
