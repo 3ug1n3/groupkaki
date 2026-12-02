@@ -15,6 +15,7 @@
   <header class="top">
     <a href="./" class="logo"><span class="logoMark" aria-hidden="true">GK</span>Group<b>Kaki</b></a>
     <div id="authBox">
+      <button id="guideBtn" class="ghost small" aria-haspopup="dialog">Guide</button>
       <button id="signInBtn" class="ghost small hidden">Sign in with Google</button>
       <span id="userBox" class="hidden"><img id="userPic" alt="" /><span id="userName"></span><button id="signOutBtn" class="ghost small">Sign out</button></span>
     </div>
@@ -81,6 +82,15 @@
       <div class="countdown"><b id="gDays"></b><small id="gDaysLabel">days to submit</small></div>
     </section>
 
+    <section id="setupList" class="setup hidden" aria-label="Set up your board">
+      <div class="setupHead"><b>Get your group started</b><button id="setupHide" class="ghost small">Hide</button></div>
+      <ol>
+        <li data-step="tasks"><span class="tick"></span><div><b>Add the tasks</b><small>Type each part of the assignment in the bar below and pick who does it.</small></div></li>
+        <li data-step="share"><span class="tick"></span><div><b>Send the invite link</b><small>Copy the link and paste it in your group WhatsApp.</small></div><button id="setupShare" class="small">Copy invite link</button></li>
+        <li data-step="start"><span class="tick"></span><div><b>Start the first task</b><small>Tap Start on your part so the group sees things moving.</small></div></li>
+      </ol>
+    </section>
+
     <div class="toolbar">
       <form id="taskForm" class="addTask">
         <input name="title" required placeholder="Add a task, e.g. Write Part A introduction" aria-label="Task title" />
@@ -119,6 +129,36 @@
         <button id="aiAdd" type="button" class="hidden">Add these tasks</button>
       </menu>
     </form>
+  </dialog>
+
+  <dialog id="guide" class="guide">
+    <div class="gSlides">
+      <section class="gSlide on">
+        <div class="gArt"><span class="gNum">1</span><div class="gMini"><i class="l"></i><i></i><i class="s"></i></div></div>
+        <h2>One board for your group</h2>
+        <p>Every task of the assignment lives here: who is doing it, when it's due, and whether it's done. Anyone with the link can see and update it.</p>
+      </section>
+      <section class="gSlide">
+        <div class="gArt"><span class="gNum">2</span><div class="gFlow"><em>To do</em>→<em class="b">Doing</em>→<em class="g">Done</em></div></div>
+        <h2>Move your own tasks</h2>
+        <p>Find the task with your name. Tap <b>Start</b> when you begin and <b>Mark done</b> when you finish. Tap the name to change who owns a task.</p>
+      </section>
+      <section class="gSlide">
+        <div class="gArt"><span class="gNum">3</span><div class="gDots">•••</div></div>
+        <h2>More options in •••</h2>
+        <p>Change the due date, send a friendly reminder on WhatsApp, or delete a task. Late tasks turn red so nothing slips.</p>
+      </section>
+      <section class="gSlide">
+        <div class="gArt"><span class="gNum">4</span><div class="gBars"><i style="width:80%"></i><i style="width:45%"></i><i style="width:20%"></i></div></div>
+        <h2>See who has done their part</h2>
+        <p>The bars at the bottom fill up as each person finishes. Sign in with Google to keep all your boards on every device.</p>
+      </section>
+    </div>
+    <div class="gFoot">
+      <div class="gPips"><i class="on"></i><i></i><i></i><i></i></div>
+      <button id="gSkip" class="ghost small">Skip</button>
+      <button id="gNext" class="small">Next</button>
+    </div>
   </dialog>
 
   <div id="toast" role="status" aria-live="polite"></div>

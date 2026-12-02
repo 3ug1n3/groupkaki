@@ -98,6 +98,7 @@ async function createGroup(e) {
     names.forEach((name, i) => b.set(doc(col(g.id, "members")), { name, order: i }));
     await b.commit();
     await rememberBoard(g.id, f.get("name"), f.get("subject"), f.get("due_date"));
+    lsSet("gk_setup_" + g.id, "show");
     location.href = `?g=${g.id}`;
   } catch (err) { alert(err.message); }
 }
@@ -126,7 +127,7 @@ async function loadBoard() {
   // Live updates: everyone's board refreshes when anyone changes a task
   onSnapshot(query(col(groupId, "tasks"), orderBy("created_at")), (snap) => {
     tasks = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    render();
+    render(); updateSetup();
   });
 }
 
@@ -257,6 +258,39 @@ async function aiAdd() {
   $("#aiText").value = ""; $("#aiPreview").innerHTML = ""; $("#aiStatus").textContent = "";
 }
 
+// ---------- Guide & setup checklist ----------
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+let gIdx = 0;
+function showSlide(i) {
+  const slides = document.querySelectorAll(".gSlide");
+  gIdx = Math.max(0, Math.min(i, slides.length - 1));
+  slides.forEach((s, n) => s.classList.toggle("on", n === gIdx));
+  document.querySelectorAll(".gPips i").forEach((p, n) => p.classList.toggle("on", n === gIdx));
+  $("#gNext").textContent = gIdx === slides.length - 1 ? "Got it" : "Next";
+}
+function openGuide() { showSlide(0); $("#guide").showModal(); }
+function closeGuide() { $("#guide").close(); lsSet("gk_guide_seen", "1"); }
+$("#guideBtn").onclick = openGuide;
+$("#gSkip").onclick = closeGuide;
+$("#gNext").onclick = () => (gIdx === document.querySelectorAll(".gSlide").length - 1 ? closeGuide() : showSlide(gIdx + 1));
+$("#guide").addEventListener("close", () => lsSet("gk_guide_seen", "1"));
+
+const setupKey = () => "gk_setup_" + groupId;
+function updateSetup() {
+  if (!groupId || lsGet(setupKey()) !== "show") return $("#setupList").classList.add("hidden");
+  const s = { tasks: tasks.length > 0, share: lsGet(setupKey() + "_shared") === "1", start: tasks.some((t) => t.status !== "todo") };
+  document.querySelectorAll("#setupList li").forEach((li) => li.classList.toggle("done", !!s[li.dataset.step]));
+  if (s.tasks && s.share && s.start) { lsSet(setupKey(), "done"); toast("Board is all set up 🎉"); }
+  $("#setupList").classList.toggle("hidden", lsGet(setupKey()) !== "show");
+}
+async function copyInvite() {
+  try { await navigator.clipboard.writeText(location.href); } catch { prompt("Copy this link:", location.href); }
+  lsSet(setupKey() + "_shared", "1");
+  toast("Invite link copied. Paste it in your group chat.");
+  updateSetup();
+}
+
 // ---------- Start ----------
 $("#signInBtn").onclick = doSignIn;
 $("#signInBtn2").onclick = doSignIn;
@@ -266,7 +300,12 @@ if (groupId) {
   $("#taskForm").addEventListener("submit", addTask);
   $(".board").addEventListener("click", onBoardClick);
   $(".board").addEventListener("change", onBoardChange);
-  $("#shareBtn").onclick = async () => { await navigator.clipboard.writeText(location.href); toast("Invite link copied. Paste it in your group chat."); };
+  $("#shareBtn").onclick = copyInvite;
+  $("#setupShare").onclick = copyInvite;
+  $("#setupHide").onclick = () => { lsSet(setupKey(), "hidden"); updateSetup(); };
+  if (!lsGet("gk_guide_seen")) setTimeout(openGuide, 600);
+  // close any open ••• menu when tapping elsewhere
+  document.addEventListener("click", (e) => document.querySelectorAll("details.more[open]").forEach((d) => { if (!d.contains(e.target)) d.open = false; }));
   $("#aiBtn").onclick = () => $("#aiDialog").showModal();
   $("#aiGo").onclick = aiGenerate;
   $("#aiAdd").onclick = aiAdd;
