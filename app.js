@@ -138,8 +138,8 @@ function render() {
         <div class="moves">
           ${st !== "todo" ? `<button data-id="${t.id}" data-to="${st === "done" ? "doing" : "todo"}">←</button>` : ""}
           ${st !== "done" ? `<button data-id="${t.id}" data-to="${st === "todo" ? "doing" : "done"}">${st === "doing" ? "✓ Done" : "Start →"}</button>` : ""}
-          ${st !== "done" && t.owner_id ? `<button data-remind="${t.id}" title="Remind on WhatsApp">💬 Remind</button>` : ""}
-          <button data-del="${t.id}">🗑</button>
+          ${st !== "done" && t.owner_id ? `<button data-remind="${t.id}" title="Remind on WhatsApp">Remind on WhatsApp</button>` : ""}
+          <button data-del="${t.id}" aria-label="Delete task">Delete</button>
         </div></div>`;
     }).join("") || `<p class="muted">Nothing here</p>`;
   });
@@ -233,7 +233,7 @@ if (groupId) {
   $("#taskForm").addEventListener("submit", addTask);
   $(".board").addEventListener("click", onBoardClick);
   $(".board").addEventListener("change", onBoardChange);
-  $("#shareBtn").onclick = async () => { await navigator.clipboard.writeText(location.href); $("#shareBtn").textContent = "✅ Link copied!"; };
+  $("#shareBtn").onclick = async () => { await navigator.clipboard.writeText(location.href); $("#shareBtn").textContent = "Link copied"; };
   $("#aiBtn").onclick = () => $("#aiDialog").showModal();
   $("#aiGo").onclick = aiGenerate;
   $("#aiAdd").onclick = aiAdd;

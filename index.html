@@ -4,7 +4,11 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>GroupKaki — group assignments, sorted</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
+  <meta name="theme-color" content="#FFFFFF" />
 </head>
 <body>
   <header class="top">
@@ -18,8 +22,8 @@
   <!-- Create group view -->
   <main id="createView" class="hidden">
     <section class="hero">
-      <h1>Group assignment chaos? <span>Sorted.</span></h1>
-      <p>Make a board, share one link in your WhatsApp group, and see who's doing what.</p>
+      <h1>One board for the whole group assignment.</h1>
+      <p>Split the work, see who has finished their part, and nudge the rest on WhatsApp. One link, no app to install.</p>
     </section>
     <section id="myBoards" class="card">
       <h2>My boards</h2>
@@ -47,15 +51,15 @@
     </section>
 
     <div class="actions">
-      <button id="shareBtn" class="ghost">📋 Copy group link</button>
-      <button id="aiBtn" class="ghost">✨ Paste brief / chat → tasks</button>
+      <button id="shareBtn" class="ghost">Copy group link</button>
+      <button id="aiBtn" class="ghost">Make tasks from the brief</button>
     </div>
 
     <form id="taskForm" class="card row">
       <input name="title" required placeholder="New task, e.g. Write Part A introduction" />
       <select name="owner_id" id="ownerSelect"></select>
       <input name="deadline" type="date" />
-      <button type="submit">Add</button>
+      <button type="submit">Add task</button>
     </form>
 
     <section class="board">
@@ -65,7 +69,7 @@
     </section>
 
     <section class="card">
-      <h2>Who's contributing</h2>
+      <h2>Who has done their part</h2>
       <div id="contrib"></div>
     </section>
   </main>
@@ -73,7 +77,7 @@
   <!-- AI dialog -->
   <dialog id="aiDialog">
     <form method="dialog" id="aiForm">
-      <h2>✨ Turn the brief or chat into tasks</h2>
+      <h2>Make tasks from the brief</h2>
       <textarea id="aiText" rows="10" placeholder="Paste the assignment brief from WBLE, or your group's WhatsApp discussion…"></textarea>
       <p id="aiStatus" class="muted"></p>
       <div id="aiPreview"></div>
