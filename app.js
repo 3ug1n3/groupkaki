@@ -13,6 +13,34 @@ const today = () => new Date(new Date().toDateString());
 const daysUntil = (d) => Math.round((new Date(d + "T00:00:00") - today()) / 86400000); // local dates
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
+// ---------- My boards (remembered on this device) ----------
+const KEY = "gk_boards";
+const getBoards = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
+function rememberBoard(id, name, subject, due) {
+  try {
+    const list = getBoards().filter((b) => b.id !== id);
+    list.unshift({ id, name, subject, due, seen: Date.now() });
+    localStorage.setItem(KEY, JSON.stringify(list.slice(0, 30)));
+  } catch {}
+}
+function forgetBoard(id) {
+  try { localStorage.setItem(KEY, JSON.stringify(getBoards().filter((b) => b.id !== id))); } catch {}
+  showMyBoards();
+}
+function showMyBoards() {
+  const list = getBoards();
+  $("#myBoards").classList.toggle("hidden", !list.length);
+  $("#boardList").innerHTML = list.map((b) => {
+    const d = b.due ? daysUntil(b.due) : null;
+    const when = d === null ? "" : d < 0 ? `${-d} days late` : d === 0 ? "due today" : `${d} days left`;
+    return `<div class="boardItem">
+      <a href="?g=${encodeURIComponent(b.id)}"><small>${esc(b.subject)}</small><b>${esc(b.name)}</b></a>
+      <span class="muted">${when}</span>
+      <button class="ghost forget" data-forget="${esc(b.id)}" title="Remove from this list">✕</button>
+    </div>`;
+  }).join("");
+}
+
 // ---------- Create group ----------
 async function createGroup(e) {
   e.preventDefault();
@@ -23,6 +51,7 @@ async function createGroup(e) {
     const b = writeBatch(fdb);
     names.forEach((name, i) => b.set(doc(col(g.id, "members")), { name, order: i }));
     await b.commit();
+    rememberBoard(g.id, f.get("name"), f.get("subject"), f.get("due_date"));
     location.href = `?g=${g.id}`;
   } catch (err) { alert(err.message); }
 }
@@ -45,6 +74,7 @@ async function loadBoard() {
   $("#ownerSelect").innerHTML = `<option value="">Unassigned</option>` +
     members.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
   groupName = g.name;
+  rememberBoard(groupId, g.name, g.subject, g.due_date);
   // Live updates: everyone's board refreshes when anyone changes a task
   onSnapshot(query(col(groupId, "tasks"), orderBy("created_at")), (snap) => {
     tasks = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -169,5 +199,7 @@ if (groupId) {
   loadBoard();
 } else {
   $("#createView").classList.remove("hidden");
+  showMyBoards();
+  $("#boardList").addEventListener("click", (e) => { const b = e.target.closest("[data-forget]"); if (b) forgetBoard(b.dataset.forget); });
   $("#createForm").addEventListener("submit", createGroup);
 }

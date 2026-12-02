@@ -33,3 +33,10 @@ dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:12px 
 @media (max-width:700px){.board{grid-template-columns:1fr}.row{grid-template-columns:1fr}}
 .task .meta{flex-wrap:wrap}
 .task .edit{width:auto;margin:0;padding:3px 6px;font-size:12px;border-radius:6px;background:var(--bg);color:var(--ink)}
+.card h2{font-size:16px;margin:0 0 12px}
+.boardItem{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.boardItem:first-child{border-top:0}
+.boardItem a{flex:1;text-decoration:none;color:var(--ink);display:flex;flex-direction:column}
+.boardItem a small{color:var(--muted);font-size:12px}
+.boardItem .forget{padding:4px 10px;font-size:12px}
+.top .logo{display:inline-block}
