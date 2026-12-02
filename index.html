@@ -100,7 +100,7 @@
       </form>
       <div class="actions">
         <button id="shareBtn" class="ghost">Copy invite link</button>
-        <button id="aiBtn" class="ghost">Tasks from brief</button>
+        <button id="aiBtn" class="ghost">Split assignment file</button>
       </div>
     </div>
 
@@ -118,14 +118,21 @@
 
   <dialog id="aiDialog">
     <form method="dialog" id="aiForm">
-      <h2>Make tasks from the brief</h2>
-      <p class="hint">Paste the assignment brief from WBLE, or your group's WhatsApp discussion. You can check the tasks before adding them.</p>
-      <textarea id="aiText" rows="9" placeholder="Paste here…"></textarea>
+      <h2>Split the assignment for us</h2>
+      <p class="hint">Upload the assignment question (PDF or Word) and GroupKaki will read it, break it into tasks and share them fairly between your members. You can check everything before adding.</p>
+      <label class="drop" id="drop">
+        <input type="file" id="aiFile" accept=".pdf,.docx,.txt" />
+        <b id="dropTitle">Choose the assignment file</b>
+        <small id="dropSub">PDF, Word (.docx) or text · or drag it here</small>
+      </label>
+      <details class="pasteAlt"><summary>Or paste the text instead</summary>
+        <textarea id="aiText" rows="7" placeholder="Paste the brief, or your group's WhatsApp discussion…"></textarea>
+      </details>
       <p id="aiStatus" class="hint"></p>
       <div id="aiPreview"></div>
       <menu>
         <button value="cancel" class="ghost">Close</button>
-        <button id="aiGo" type="button">Generate tasks</button>
+        <button id="aiGo" type="button">Read and split</button>
         <button id="aiAdd" type="button" class="hidden">Add these tasks</button>
       </menu>
     </form>

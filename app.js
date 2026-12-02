@@ -226,36 +226,82 @@ function remind(t) {
   window.open("https://wa.me/?text=" + encodeURIComponent(lines.join("\n")), "_blank");
 }
 
-// ---------- AI: brief/chat -> tasks (Day 3) ----------
+// ---------- AI: assignment file / brief -> tasks shared between members ----------
+let aiFileText = "";
+async function readFile(file) {
+  const name = file.name.toLowerCase();
+  if (name.endsWith(".txt")) return await file.text();
+  if (name.endsWith(".docx")) {
+    const mammoth = (await import("https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js/+esm")).default;
+    const r = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
+    return r.value;
+  }
+  if (name.endsWith(".pdf")) {
+    const pdfjs = await import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.min.mjs");
+    pdfjs.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.worker.min.mjs";
+    const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+    let out = "";
+    for (let i = 1; i <= Math.min(pdf.numPages, 30); i++) {
+      const page = await pdf.getPage(i);
+      out += (await page.getTextContent()).items.map((x) => x.str).join(" ") + "\n";
+    }
+    return out;
+  }
+  throw new Error("Please upload a PDF, Word (.docx) or .txt file.");
+}
+async function onFilePicked(file) {
+  if (!file) return;
+  const drop = $("#drop");
+  $("#dropTitle").textContent = "Reading " + file.name + "…";
+  try {
+    aiFileText = (await readFile(file)).replace(/\s+\n/g, "\n").trim();
+    if (aiFileText.length < 40) throw new Error("Couldn't find text in this file. If it's a scanned PDF, paste the text instead.");
+    drop.classList.add("has");
+    $("#dropTitle").textContent = file.name;
+    $("#dropSub").textContent = `${aiFileText.split(/\s+/).length} words read · tap Read and split`;
+  } catch (err) {
+    aiFileText = ""; drop.classList.remove("has");
+    $("#dropTitle").textContent = "Choose the assignment file";
+    $("#dropSub").textContent = err.message;
+  }
+}
+
 async function aiGenerate() {
-  const text = $("#aiText").value.trim(); if (!text) return;
-  $("#aiStatus").textContent = "Thinking…"; $("#aiAdd").classList.add("hidden");
+  const text = (aiFileText || $("#aiText").value).trim();
+  if (!text) { $("#aiStatus").textContent = "Upload the assignment file or paste the text first."; return; }
+  $("#aiStatus").textContent = "Reading the assignment and splitting the work…"; $("#aiAdd").classList.add("hidden"); $("#aiGo").disabled = true;
   try {
     const r = await fetch("/api/breakdown", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, members: members.map((m) => m.name), dueDate: null, today: new Date().toISOString().slice(0, 10) }),
+      body: JSON.stringify({ text: text.slice(0, 24000), members: members.map((m) => m.name), dueDate: groupMeta.due || null, today: new Date().toISOString().slice(0, 10) }),
     });
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || "AI failed");
-    aiTasks = j.tasks || [];
-    $("#aiPreview").innerHTML = aiTasks.map((t) =>
-      `<article class="task"><p>${esc(t.title)}</p><div class="tRow"><span class="owner"><span>${esc(t.owner || "Unassigned")}</span></span>${t.deadline ? `<span class="due">${fmtDate(t.deadline)}</span>` : ""}</div></article>`).join("");
-    $("#aiStatus").textContent = `${aiTasks.length} tasks found. Check them, then add.`;
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "The AI couldn't read that. Try again in a moment.");
+    aiTasks = (j.tasks || []).map((t) => ({ ...t, owner_id: byName(t.owner) }));
+    renderAiPreview();
+    $("#aiStatus").textContent = aiTasks.length ? `${aiTasks.length} tasks, shared between ${members.length} members. Change anything, then add.` : "No tasks found. Try pasting the text instead.";
     $("#aiAdd").classList.toggle("hidden", !aiTasks.length);
-  } catch (err) { $("#aiStatus").textContent = "⚠️ " + err.message; }
+  } catch (err) { $("#aiStatus").textContent = err.message; }
+  finally { $("#aiGo").disabled = false; }
 }
-
+const byName = (n) => members.find((m) => m.name.toLowerCase() === String(n || "").trim().toLowerCase())?.id || null;
+function renderAiPreview() {
+  $("#aiPreview").innerHTML = aiTasks.map((t, i) => `<div class="aiTask">
+      <input type="text" data-ai="${i}" data-k="title" value="${esc(t.title)}" aria-label="Task" />
+      <select data-ai="${i}" data-k="owner_id" aria-label="Owner"><option value="">Unassigned</option>${members.map((m) => `<option value="${m.id}" ${m.id === t.owner_id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select>
+      <input type="date" data-ai="${i}" data-k="deadline" value="${t.deadline || ""}" aria-label="Due date" />
+    </div>`).join("");
+}
 async function aiAdd() {
-  const byName = (n) => members.find((m) => m.name.toLowerCase() === String(n || "").toLowerCase())?.id || null;
   const b = writeBatch(fdb);
   aiTasks.forEach((t, i) => {
-    const ref = doc(col(groupId, "tasks"));
-    const row = { title: t.title, owner_id: byName(t.owner), deadline: t.deadline || null, status: "todo", created_at: new Date(Date.now() + i).toISOString() };
-    b.set(ref, row);
+    const row = { title: t.title, owner_id: t.owner_id || null, deadline: t.deadline || null, status: "todo", created_at: new Date(Date.now() + i).toISOString() };
+    b.set(doc(col(groupId, "tasks")), row);
   });
   try { await b.commit(); } catch (err) { return alert(err.message); }
-  $("#aiDialog").close(); toast(`${aiTasks.length} tasks added`);
-  $("#aiText").value = ""; $("#aiPreview").innerHTML = ""; $("#aiStatus").textContent = "";
+  $("#aiDialog").close(); toast(`${aiTasks.length} tasks added and shared out`);
+  aiTasks = []; aiFileText = ""; $("#aiText").value = ""; $("#aiPreview").innerHTML = ""; $("#aiStatus").textContent = "";
+  $("#drop").classList.remove("has"); $("#dropTitle").textContent = "Choose the assignment file"; $("#dropSub").textContent = "PDF, Word (.docx) or text · or drag it here";
 }
 
 // ---------- Guide & setup checklist ----------
@@ -309,6 +355,12 @@ if (groupId) {
   $("#aiBtn").onclick = () => $("#aiDialog").showModal();
   $("#aiGo").onclick = aiGenerate;
   $("#aiAdd").onclick = aiAdd;
+  $("#aiFile").addEventListener("change", (e) => onFilePicked(e.target.files[0]));
+  ["dragover", "dragleave", "drop"].forEach((ev) => $("#drop").addEventListener(ev, (e) => {
+    e.preventDefault(); $("#drop").classList.toggle("over", ev === "dragover");
+    if (ev === "drop") onFilePicked(e.dataTransfer.files[0]);
+  }));
+  $("#aiPreview").addEventListener("input", (e) => { const el = e.target.closest("[data-ai]"); if (el) aiTasks[el.dataset.ai][el.dataset.k] = el.value; });
   loadBoard();
 } else {
   $("#createView").classList.remove("hidden");
