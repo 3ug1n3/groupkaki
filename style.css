@@ -246,7 +246,8 @@ dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:16px 
   .addTask input[name=title]{grid-column:1/-1}
   .addTask select{border-left:0}
   .addTask button{grid-column:1/-1}
-  .actions{width:100%}.actions button{flex:1}
+  .actions{width:100%;flex-wrap:wrap}
+  .actions button{flex:1 1 auto;min-width:0;white-space:nowrap}
   .card{padding:18px 16px 18px 34px}.card::before{left:18px}
   .two{grid-template-columns:1fr}
   .setup ol{grid-template-columns:1fr}

@@ -105,10 +105,16 @@ async function createGroup(e) {
 
 // ---------- Board ----------
 async function loadBoard() {
-  const [gs, ms] = await Promise.all([
-    getDoc(doc(fdb, "groups", groupId)),
-    getDocs(query(col(groupId, "members"), orderBy("order"))),
-  ]);
+  let gs, ms;
+  try {
+    [gs, ms] = await Promise.all([
+      getDoc(doc(fdb, "groups", groupId)),
+      getDocs(query(col(groupId, "members"), orderBy("order"))),
+    ]);
+  } catch (e) {
+    $("#boardView").innerHTML = "<p class='card'>Could not load the board. Check your connection and refresh.</p>";
+    return;
+  }
   if (!gs.exists()) { $("#boardView").innerHTML = "<p class='card'>Group not found.</p>"; return; }
   const g = gs.data();
   members = ms.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -164,7 +170,7 @@ function render() {
           ${main}
           <details class="more"><summary aria-label="More options">•••</summary>
             <div class="menu">
-              <label>Due date<input class="edit" type="date" data-field="deadline" data-id="${t.id}" value="${t.deadline || ""}" /></label>
+              <label>Due date<input class="edit" type="date" data-field="deadline" data-id="${t.id}" value="${esc(t.deadline || "")}" /></label>
               ${st !== "done" && t.owner_id ? `<button class="ghost" data-remind="${t.id}">Remind on WhatsApp</button>` : ""}
               ${st === "doing" ? `<button class="ghost" data-id="${t.id}" data-to="todo">Move back to To do</button>` : ""}
               <button class="ghost danger" data-del="${t.id}">Delete task</button>
@@ -199,12 +205,14 @@ async function addTask(e) {
 async function onBoardClick(e) {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.to) {
-    await updateDoc(doc(col(groupId, "tasks"), b.dataset.id), { status: b.dataset.to });
-    toast(b.dataset.to === "done" ? "Nice, marked as done" : b.dataset.to === "doing" ? "Moved to Doing" : "Moved to To do");
+    try {
+      await updateDoc(doc(col(groupId, "tasks"), b.dataset.id), { status: b.dataset.to });
+      toast(b.dataset.to === "done" ? "Nice, marked as done" : b.dataset.to === "doing" ? "Moved to Doing" : "Moved to To do");
+    } catch (err) { toast("Could not move that task. Try again."); }
   } else if (b.dataset.del) {
     if (!confirm("Delete this task?")) return;
-    await deleteDoc(doc(col(groupId, "tasks"), b.dataset.del));
-    toast("Task deleted");
+    try { await deleteDoc(doc(col(groupId, "tasks"), b.dataset.del)); toast("Task deleted"); }
+    catch (err) { toast("Could not delete that task. Try again."); }
   } else if (b.dataset.remind) {
     remind(tasks.find((t) => t.id === b.dataset.remind));
   }
@@ -213,8 +221,10 @@ async function onBoardClick(e) {
 // Inline edits (owner / deadline)
 async function onBoardChange(e) {
   const el = e.target.closest(".edit"); if (!el) return;
-  await updateDoc(doc(col(groupId, "tasks"), el.dataset.id), { [el.dataset.field]: el.value || null });
-  toast(el.dataset.field === "deadline" ? "Due date updated" : "Owner updated");
+  try {
+    await updateDoc(doc(col(groupId, "tasks"), el.dataset.id), { [el.dataset.field]: el.value || null });
+    toast(el.dataset.field === "deadline" ? "Due date updated" : "Owner updated");
+  } catch (err) { toast("Could not save that change. Try again."); }
 }
 
 // ---------- WhatsApp reminder ----------
@@ -293,13 +303,14 @@ function renderAiPreview() {
   $("#aiPreview").innerHTML = aiTasks.map((t, i) => `<div class="aiTask">
       <input type="text" data-ai="${i}" data-k="title" value="${esc(t.title)}" aria-label="Task" />
       <select data-ai="${i}" data-k="owner_id" aria-label="Owner"><option value="">Unassigned</option>${members.map((m) => `<option value="${m.id}" ${m.id === t.owner_id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select>
-      <input type="date" data-ai="${i}" data-k="deadline" value="${t.deadline || ""}" aria-label="Due date" />
+      <input type="date" data-ai="${i}" data-k="deadline" value="${esc(t.deadline || "")}" aria-label="Due date" />
     </div>`).join("");
 }
+const validDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || "")) ? d : null;
 async function aiAdd() {
   const b = writeBatch(fdb);
   aiTasks.forEach((t, i) => {
-    const row = { title: t.title, owner_id: t.owner_id || null, deadline: t.deadline || null, status: "todo", created_at: new Date(Date.now() + i).toISOString() };
+    const row = { title: t.title, owner_id: t.owner_id || null, deadline: validDate(t.deadline), status: "todo", created_at: new Date(Date.now() + i).toISOString() };
     b.set(doc(col(groupId, "tasks")), row);
   });
   try { await b.commit(); } catch (err) { return alert(err.message); }
