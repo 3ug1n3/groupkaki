@@ -10,7 +10,7 @@ const groupId = new URLSearchParams(location.search).get("g");
 let members = [], tasks = [], aiTasks = [], groupName = "";
 
 const today = () => new Date(new Date().toDateString());
-const daysUntil = (d) => Math.ceil((new Date(d) - today()) / 86400000);
+const daysUntil = (d) => Math.round((new Date(d + "T00:00:00") - today()) / 86400000); // local dates
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 // ---------- Create group ----------
