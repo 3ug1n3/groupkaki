@@ -1,13 +1,13 @@
 // GroupKaki — main app logic (Firebase Firestore)
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getFirestore, collection, doc, addDoc, getDoc, getDocs, updateDoc, deleteDoc, writeBatch, orderBy, query, serverTimestamp }
+import { getFirestore, collection, doc, addDoc, getDoc, getDocs, updateDoc, deleteDoc, writeBatch, orderBy, query, onSnapshot }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 const fdb = getFirestore(initializeApp(window.GK_CONFIG));
 const col = (...p) => collection(fdb, "groups", ...p);
 const now = () => new Date().toISOString();
 const $ = (s) => document.querySelector(s);
 const groupId = new URLSearchParams(location.search).get("g");
-let members = [], tasks = [], aiTasks = [];
+let members = [], tasks = [], aiTasks = [], groupName = "";
 
 const today = () => new Date(new Date().toDateString());
 const daysUntil = (d) => Math.ceil((new Date(d) - today()) / 86400000);
@@ -29,15 +29,13 @@ async function createGroup(e) {
 
 // ---------- Board ----------
 async function loadBoard() {
-  const [gs, ms, ts] = await Promise.all([
+  const [gs, ms] = await Promise.all([
     getDoc(doc(fdb, "groups", groupId)),
     getDocs(query(col(groupId, "members"), orderBy("order"))),
-    getDocs(query(col(groupId, "tasks"), orderBy("created_at"))),
   ]);
   if (!gs.exists()) { $("#boardView").innerHTML = "<p class='card'>Group not found.</p>"; return; }
   const g = gs.data();
   members = ms.docs.map((d) => ({ id: d.id, ...d.data() }));
-  tasks = ts.docs.map((d) => ({ id: d.id, ...d.data() }));
 
   $("#gName").textContent = g.name;
   $("#gSubject").textContent = g.subject || "";
@@ -46,7 +44,12 @@ async function loadBoard() {
   $(".countdown").classList.toggle("late", d < 3);
   $("#ownerSelect").innerHTML = `<option value="">Unassigned</option>` +
     members.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
-  render();
+  groupName = g.name;
+  // Live updates: everyone's board refreshes when anyone changes a task
+  onSnapshot(query(col(groupId, "tasks"), orderBy("created_at")), (snap) => {
+    tasks = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    render();
+  });
 }
 
 function render() {
@@ -57,10 +60,17 @@ function render() {
       const overdue = t.deadline && t.status !== "done" && daysUntil(t.deadline) < 0;
       return `<div class="task ${overdue ? "overdue" : ""}">
         <p>${esc(t.title)}</p>
-        <div class="meta"><span>👤 ${esc(name(t.owner_id))}</span><span>${t.deadline ? "📅 " + t.deadline : ""}</span></div>
+        <div class="meta">
+          <select class="edit" data-field="owner_id" data-id="${t.id}">
+            <option value="">👤 Unassigned</option>
+            ${members.map((m) => `<option value="${m.id}" ${m.id === t.owner_id ? "selected" : ""}>👤 ${esc(m.name)}</option>`).join("")}
+          </select>
+          <input class="edit" type="date" data-field="deadline" data-id="${t.id}" value="${t.deadline || ""}" />
+        </div>
         <div class="moves">
           ${st !== "todo" ? `<button data-id="${t.id}" data-to="${st === "done" ? "doing" : "todo"}">←</button>` : ""}
           ${st !== "done" ? `<button data-id="${t.id}" data-to="${st === "todo" ? "doing" : "done"}">${st === "doing" ? "✓ Done" : "Start →"}</button>` : ""}
+          ${st !== "done" && t.owner_id ? `<button data-remind="${t.id}" title="Remind on WhatsApp">💬 Remind</button>` : ""}
           <button data-del="${t.id}">🗑</button>
         </div></div>`;
     }).join("") || `<p class="muted">Nothing here</p>`;
@@ -79,7 +89,7 @@ async function addTask(e) {
   e.preventDefault();
   const f = new FormData(e.target);
   const t = { title: f.get("title"), owner_id: f.get("owner_id") || null, deadline: f.get("deadline") || null, status: "todo", created_at: now() };
-  try { const r = await addDoc(col(groupId, "tasks"), t); tasks.push({ id: r.id, ...t }); e.target.reset(); render(); }
+  try { await addDoc(col(groupId, "tasks"), t); e.target.reset(); }
   catch (err) { alert(err.message); }
 }
 
@@ -87,13 +97,31 @@ async function onBoardClick(e) {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.to) {
     await updateDoc(doc(col(groupId, "tasks"), b.dataset.id), { status: b.dataset.to });
-    tasks.find((t) => t.id === b.dataset.id).status = b.dataset.to;
   } else if (b.dataset.del) {
     if (!confirm("Delete this task?")) return;
     await deleteDoc(doc(col(groupId, "tasks"), b.dataset.del));
-    tasks = tasks.filter((t) => t.id !== b.dataset.del);
+  } else if (b.dataset.remind) {
+    remind(tasks.find((t) => t.id === b.dataset.remind));
   }
-  render();
+}
+
+// Inline edits (owner / deadline)
+async function onBoardChange(e) {
+  const el = e.target.closest(".edit"); if (!el) return;
+  await updateDoc(doc(col(groupId, "tasks"), el.dataset.id), { [el.dataset.field]: el.value || null });
+}
+
+// ---------- WhatsApp reminder ----------
+function remind(t) {
+  const who = members.find((m) => m.id === t.owner_id)?.name || "guys";
+  const d = t.deadline ? daysUntil(t.deadline) : null;
+  const when = d === null ? "" : d < 0 ? ` (dah lewat ${-d} hari 😬)` : d === 0 ? " (due today!)" : d === 1 ? " (due tomorrow ah)" : ` (due in ${d} days)`;
+  const lines = [
+    `Eh ${who}, quick check for ${groupName} 🙏`,
+    `"${t.title}"${when}`,
+    `Can update on the board once done? ${location.href}`,
+  ];
+  window.open("https://wa.me/?text=" + encodeURIComponent(lines.join("\n")), "_blank");
 }
 
 // ---------- AI: brief/chat -> tasks (Day 3) ----------
@@ -121,10 +149,10 @@ async function aiAdd() {
   aiTasks.forEach((t, i) => {
     const ref = doc(col(groupId, "tasks"));
     const row = { title: t.title, owner_id: byName(t.owner), deadline: t.deadline || null, status: "todo", created_at: new Date(Date.now() + i).toISOString() };
-    b.set(ref, row); tasks.push({ id: ref.id, ...row });
+    b.set(ref, row);
   });
   try { await b.commit(); } catch (err) { return alert(err.message); }
-  render(); $("#aiDialog").close();
+  $("#aiDialog").close();
   $("#aiText").value = ""; $("#aiPreview").innerHTML = ""; $("#aiStatus").textContent = "";
 }
 
@@ -133,6 +161,7 @@ if (groupId) {
   $("#boardView").classList.remove("hidden");
   $("#taskForm").addEventListener("submit", addTask);
   $(".board").addEventListener("click", onBoardClick);
+  $(".board").addEventListener("change", onBoardChange);
   $("#shareBtn").onclick = async () => { await navigator.clipboard.writeText(location.href); $("#shareBtn").textContent = "✅ Link copied!"; };
   $("#aiBtn").onclick = () => $("#aiDialog").showModal();
   $("#aiGo").onclick = aiGenerate;

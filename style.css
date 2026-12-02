@@ -31,3 +31,5 @@ dialog{border:0;border-radius:16px;width:min(640px,94vw);padding:20px}
 dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:12px 0 0}
 #aiPreview .task{margin-top:6px}
 @media (max-width:700px){.board{grid-template-columns:1fr}.row{grid-template-columns:1fr}}
+.task .meta{flex-wrap:wrap}
+.task .edit{width:auto;margin:0;padding:3px 6px;font-size:12px;border-radius:6px;background:var(--bg);color:var(--ink)}
