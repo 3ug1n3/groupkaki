@@ -9,7 +9,8 @@ Built for ILMUcode: Jom Bina (1–8 Dec 2026). First users: my UCCG1003 IoT assi
 - Task board: To do → Doing → Done, with owner and deadline
 - Submission countdown, overdue tasks highlighted
 - Contribution tracker (who finished what)
-- ✨ Paste the brief or WhatsApp chat → ILMU generates tasks
+- Upload the assignment file (PDF/Word) → ILMU (ilmu-glm-5.3) splits it into tasks shared fairly between members
+- How-to guide for first-time users and a setup checklist for new boards
 
 ## Tech
 Plain HTML/CSS/JS · Firebase Firestore (database) · Vercel (hosting + serverless API) · ILMU model
@@ -17,4 +18,4 @@ Plain HTML/CSS/JS · Firebase Firestore (database) · Vercel (hosting + serverle
 ## Setup
 1. Create a Firebase project, add a Web app, enable Firestore, and paste `firestore.rules` into Firestore > Rules.
 2. Put the web app config in `config.js`.
-3. Deploy to Vercel; add `ILMU_API_URL`, `ILMU_API_KEY`, `ILMU_MODEL` env vars.
+3. Deploy to Vercel; add `ILMU_API_KEY` env var.
