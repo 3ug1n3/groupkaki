@@ -12,7 +12,7 @@ const col = (...p) => collection(fdb, "groups", ...p);
 const now = () => new Date().toISOString();
 const $ = (s) => document.querySelector(s);
 const groupId = new URLSearchParams(location.search).get("g");
-let members = [], tasks = [], aiTasks = [], groupName = "", groupMeta = {};
+let members = [], tasks = [], aiTasks = [], groupName = "", groupMeta = {}, myOwner = null;
 
 const today = () => new Date(new Date().toDateString());
 const daysUntil = (d) => Math.round((new Date(d + "T00:00:00") - today()) / 86400000); // local dates
@@ -123,6 +123,9 @@ async function loadBoard() {
   $("#ownerSelect").innerHTML = `<option value="">Unassigned</option>` +
     members.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
   groupName = g.name; groupMeta = { subject: g.subject, due: g.due_date };
+  const savedMe = lsGet(meKey());
+  myOwner = savedMe && members.some((x) => x.id === savedMe) ? savedMe : null;
+  updateMyTasksBtn();
   rememberBoard(groupId, g.name, g.subject, g.due_date);
   // Live updates: everyone's board refreshes when anyone changes a task
   onSnapshot(query(col(groupId, "tasks"), orderBy("created_at")), (snap) => {
@@ -133,9 +136,10 @@ async function loadBoard() {
 
 function render() {
   const mem = (id) => members.find((x) => x.id === id);
+  const mine = myOwner ? tasks.filter((t) => t.owner_id === myOwner) : tasks;
   document.querySelectorAll(".col").forEach((col) => {
     const st = col.dataset.status;
-    const list = tasks.filter((t) => t.status === st);
+    const list = mine.filter((t) => t.status === st);
     col.querySelector(".count").textContent = list.length;
     col.querySelector(".list").innerHTML = list.map((t) => {
       const d = t.deadline ? daysUntil(t.deadline) : null;
@@ -171,10 +175,10 @@ function render() {
     }).join("") || `<div class="empty">${st === "todo" ? "Nothing waiting. Add a task above." : st === "doing" ? "Tap Start on a task when you begin it." : "Finished tasks land here."}</div>`;
   });
 
-  const doneN = tasks.filter((t) => t.status === "done").length;
-  const pct = tasks.length ? Math.round((doneN / tasks.length) * 100) : 0;
+  const doneN = mine.filter((t) => t.status === "done").length;
+  const pct = mine.length ? Math.round((doneN / mine.length) * 100) : 0;
   $("#progFill").style.width = pct + "%";
-  $("#progText").textContent = tasks.length ? `${doneN} of ${tasks.length} tasks done` : "No tasks yet";
+  $("#progText").textContent = mine.length ? `${doneN} of ${mine.length} tasks done` : "No tasks yet";
 
   $("#contrib").innerHTML = members.map((m) => {
     const mine = tasks.filter((t) => t.owner_id === m.id);
@@ -337,6 +341,39 @@ async function copyInvite() {
   updateSetup();
 }
 
+// ---------- My tasks (filter the board to one member) ----------
+const meKey = () => "gk_me_" + groupId;
+function updateMyTasksBtn() {
+  const m = members.find((x) => x.id === myOwner);
+  $("#myTasksBtn").textContent = m ? `Showing: ${m.name}` : "My tasks";
+  $("#myTasksBtn").classList.toggle("on", !!m);
+}
+function applyMyOwner(id) {
+  myOwner = id;
+  lsSet(meKey(), id || "");
+  updateMyTasksBtn();
+  render();
+}
+let pickDialog = null;
+function pickMe() {
+  if (!pickDialog) {
+    pickDialog = document.createElement("dialog");
+    pickDialog.innerHTML = `<form method="dialog">
+      <h2>Which one is you?</h2>
+      <p class="hint">Pick your name to see only your tasks.</p>
+      <div class="pickList">${members.map((m) => `<button value="${m.id}" class="small ghost" ${m.id === myOwner ? "autofocus" : ""}>${esc(m.name)}</button>`).join("")}</div>
+      <menu><button value="cancel" class="ghost small">Cancel</button></menu>
+    </form>`;
+    pickDialog.addEventListener("close", () => {
+      const id = pickDialog.returnValue;
+      if (id && id !== "cancel") applyMyOwner(id);
+    });
+    document.body.appendChild(pickDialog);
+  }
+  pickDialog.showModal();
+}
+function toggleMyTasks() { myOwner ? applyMyOwner(null) : pickMe(); }
+
 // ---------- Start ----------
 $("#signInBtn").onclick = doSignIn;
 $("#signInBtn2").onclick = doSignIn;
@@ -347,6 +384,7 @@ if (groupId) {
   $(".board").addEventListener("click", onBoardClick);
   $(".board").addEventListener("change", onBoardChange);
   $("#shareBtn").onclick = copyInvite;
+  $("#myTasksBtn").onclick = toggleMyTasks;
   $("#setupShare").onclick = copyInvite;
   $("#setupHide").onclick = () => { lsSet(setupKey(), "hidden"); updateSetup(); };
   if (!lsGet("gk_guide_seen")) setTimeout(openGuide, 600);

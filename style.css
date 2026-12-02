@@ -124,6 +124,8 @@ textarea{resize:vertical}
 .addTask input:focus,.addTask select:focus{background:#F3F6FB;box-shadow:none}
 .addTask select,.addTask input[type=date]{border-left:1px solid var(--line);border-radius:0}
 .actions{display:flex;gap:8px}
+#myTasksBtn.on{background:var(--hl-soft);border-color:var(--ink)}
+.pickList{display:flex;flex-wrap:wrap;gap:8px;padding:0 0 4px}
 
 /* ---------- Columns ---------- */
 .board{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:24px;align-items:start}
