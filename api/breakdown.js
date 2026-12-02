@@ -1,8 +1,6 @@
 // Vercel serverless function: turns a brief or chat into tasks using the ILMU model.
-// Set these in Vercel > Project > Settings > Environment Variables:
-//   ILMU_API_URL  (chat-completions endpoint from your ILMUcode onboarding)
-//   ILMU_API_KEY
-//   ILMU_MODEL
+// Set ILMU_API_KEY in Vercel > Project > Settings > Environment Variables.
+// Optional: ILMU_API_URL (default https://api.ilmu.ai/anthropic), ILMU_MODEL (default ilmu-glm-5.3)
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
   const { text, members = [], today } = req.body || {};
@@ -22,16 +20,19 @@ INPUT:
 ${text}`;
 
   try {
-    const r = await fetch(process.env.ILMU_API_URL, {
+    const base = process.env.ILMU_API_URL || "https://api.ilmu.ai/anthropic";
+    const r = await fetch(base.replace(/\/$/, "") + "/v1/messages", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.ILMU_API_KEY}` },
-      body: JSON.stringify({ model: process.env.ILMU_MODEL, messages: [{ role: "user", content: prompt }], temperature: 0.2 }),
+      headers: { "Content-Type": "application/json", "x-api-key": process.env.ILMU_API_KEY, "anthropic-version": "2023-06-01" },
+      body: JSON.stringify({ model: process.env.ILMU_MODEL || "ilmu-glm-5.3", max_tokens: 4000, messages: [{ role: "user", content: prompt }] }),
     });
     const j = await r.json();
-    const out = j.choices?.[0]?.message?.content || "";
+    if (!r.ok) throw new Error(JSON.stringify(j).slice(0, 200));
+    const out = (j.content || []).filter((c) => c.type === "text").map((c) => c.text).join("");
     const json = JSON.parse(out.slice(out.indexOf("{"), out.lastIndexOf("}") + 1));
     res.status(200).json({ tasks: json.tasks || [] });
   } catch (e) {
-    res.status(500).json({ error: "AI could not read that. Try again or shorten the text." });
+    console.error(e);
+    res.status(500).json({ error: process.env.ILMU_API_KEY ? "AI could not read that. Try again or shorten the text." : "AI key not set up yet (ILMU_API_KEY)." });
   }
 }
