@@ -7,7 +7,13 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header class="top"><a href="./" class="logo">Group<b>Kaki</b></a></header>
+  <header class="top">
+    <a href="./" class="logo">Group<b>Kaki</b></a>
+    <div id="authBox">
+      <button id="signInBtn" class="ghost small hidden">Sign in with Google</button>
+      <span id="userBox" class="hidden"><img id="userPic" alt="" /><span id="userName"></span><button id="signOutBtn" class="ghost small">Sign out</button></span>
+    </div>
+  </header>
 
   <!-- Create group view -->
   <main id="createView" class="hidden">
@@ -15,8 +21,9 @@
       <h1>Group assignment chaos? <span>Sorted.</span></h1>
       <p>Make a board, share one link in your WhatsApp group, and see who's doing what.</p>
     </section>
-    <section id="myBoards" class="card hidden">
+    <section id="myBoards" class="card">
       <h2>My boards</h2>
+      <p id="signInHint" class="muted hidden">Sign in with Google to see your boards on every device. <button id="signInBtn2" class="small">Sign in</button></p>
       <div id="boardList"></div>
     </section>
     <form id="createForm" class="card">

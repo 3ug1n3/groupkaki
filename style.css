@@ -2,7 +2,7 @@
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
 .hidden{display:none!important}
-.top{padding:14px 20px;border-bottom:1px solid var(--line);background:var(--card)}
+.top{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-bottom:1px solid var(--line);background:var(--card)}
 .logo{text-decoration:none;color:var(--ink);font-size:20px}.logo b{color:var(--brand)}
 main{max-width:1000px;margin:0 auto;padding:20px}
 .hero h1{font-size:clamp(28px,5vw,44px);margin:20px 0 8px}.hero h1 span{color:var(--brand)}
@@ -40,3 +40,9 @@ dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:12px 
 .boardItem a small{color:var(--muted);font-size:12px}
 .boardItem .forget{padding:4px 10px;font-size:12px}
 .top .logo{display:inline-block}
+button.small{padding:6px 12px;font-size:13px}
+#userBox{display:flex;align-items:center;gap:8px;font-size:14px}
+#userBox.hidden{display:none}
+#userPic{width:28px;height:28px;border-radius:50%}
+#signInHint{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 8px}
+#signInHint.hidden{display:none}
