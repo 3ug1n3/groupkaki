@@ -3,69 +3,101 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>GroupKaki — group assignments, sorted</title>
+  <title>GroupKaki · group assignments without the chasing</title>
+  <meta name="description" content="One shared board for your group assignment. Split the work, track who has finished, and nudge the rest on WhatsApp." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
-  <meta name="theme-color" content="#FFFFFF" />
+  <meta name="theme-color" content="#1B2A4A" />
 </head>
 <body>
   <header class="top">
-    <a href="./" class="logo">Group<b>Kaki</b></a>
+    <a href="./" class="logo"><span class="logoMark" aria-hidden="true">GK</span>Group<b>Kaki</b></a>
     <div id="authBox">
       <button id="signInBtn" class="ghost small hidden">Sign in with Google</button>
       <span id="userBox" class="hidden"><img id="userPic" alt="" /><span id="userName"></span><button id="signOutBtn" class="ghost small">Sign out</button></span>
     </div>
   </header>
 
-  <!-- Create group view -->
+  <!-- Home -->
   <main id="createView" class="hidden">
     <section class="hero">
-      <h1>One board for the whole group assignment.</h1>
-      <p>Split the work, see who has finished their part, and nudge the rest on WhatsApp. One link, no app to install.</p>
+      <div class="heroText">
+        <h1>Stop chasing your groupmates in WhatsApp.</h1>
+        <p>One shared board for the whole assignment. Split the parts, see who has finished, and send a nudge when someone goes quiet.</p>
+        <div class="heroCta">
+          <a href="#createForm" class="btn">Create a board</a>
+          <a href="#myBoards" class="btn ghost">Open my boards</a>
+        </div>
+        <ol class="steps">
+          <li><b>Make a board</b><span>Name the assignment, add the due date and your groupmates.</span></li>
+          <li><b>Share one link</b><span>Paste it in the group chat. Nobody needs to install anything.</span></li>
+          <li><b>Tick off your part</b><span>Everyone sees progress live, and who still owes work.</span></li>
+        </ol>
+      </div>
+      <div class="heroArt" aria-hidden="true">
+        <div class="sheet">
+          <div class="sheetHead"><div><small>UCCN1223</small><b>Cybersecurity Report</b></div><span class="bigNum">9<small>days left</small></span></div>
+          <div class="miniProg"><i style="width:46%"></i></div>
+          <div class="miniCard done"><span>Crack the Word file</span><em class="av c2">ML</em></div>
+          <div class="miniCard doing"><span>Part A: attack + countermeasures</span><em class="av c1">EU</em></div>
+          <div class="miniCard late"><span>Section C: methodology</span><em class="av c3">AL</em></div>
+          <div class="miniNudge">Eh Ali, Section C due tomorrow ah 🙏</div>
+        </div>
+      </div>
     </section>
-    <section id="myBoards" class="card">
-      <h2>My boards</h2>
-      <p id="signInHint" class="muted hidden">Sign in with Google to see your boards on every device. <button id="signInBtn2" class="small">Sign in</button></p>
-      <div id="boardList"></div>
+
+    <section class="homeGrid">
+      <section id="myBoards" class="card">
+        <h2>My boards</h2>
+        <p id="signInHint" class="hint hidden">Sign in to keep your boards on every device. <button id="signInBtn2" class="small">Sign in with Google</button></p>
+        <div id="boardList"></div>
+      </section>
+      <form id="createForm" class="card">
+        <h2>New board</h2>
+        <label>Assignment name<input name="name" required placeholder="e.g. IoT Smart Home Report" /></label>
+        <div class="two">
+          <label>Subject code<input name="subject" placeholder="UCCG1003" /></label>
+          <label>Due date<input name="due_date" type="date" required /></label>
+        </div>
+        <label>Group members <small>one name per line</small><textarea name="members" rows="4" required placeholder="Eugine&#10;Ali&#10;Mei Ling"></textarea></label>
+        <button type="submit" class="wide">Create board</button>
+      </form>
     </section>
-    <form id="createForm" class="card">
-      <h2>New board</h2>
-      <label>Assignment name<input name="name" required placeholder="UCCG1003 IoT Smart Home Report" /></label>
-      <label>Subject code<input name="subject" placeholder="UCCG1003" /></label>
-      <label>Submission date<input name="due_date" type="date" required /></label>
-      <label>Members (one per line)<textarea name="members" rows="4" required placeholder="Eugine&#10;Ali&#10;Mei Ling"></textarea></label>
-      <button type="submit">Create board</button>
-    </form>
   </main>
 
-  <!-- Board view -->
+  <!-- Board -->
   <main id="boardView" class="hidden">
-    <section class="boardHead card">
-      <div>
-        <small id="gSubject"></small>
+    <section class="boardHead">
+      <div class="bhMain">
+        <small id="gSubject" class="subj"></small>
         <h1 id="gName"></h1>
+        <div class="bhMeta">
+          <div id="avatars" class="avatars"></div>
+          <div class="prog"><div class="progBar"><i id="progFill"></i></div><span id="progText"></span></div>
+        </div>
       </div>
-      <div class="countdown"><b id="gDays"></b><small>days to submit</small></div>
+      <div class="countdown"><b id="gDays"></b><small id="gDaysLabel">days to submit</small></div>
     </section>
 
-    <div class="actions">
-      <button id="shareBtn" class="ghost">Copy group link</button>
-      <button id="aiBtn" class="ghost">Make tasks from the brief</button>
+    <div class="toolbar">
+      <form id="taskForm" class="addTask">
+        <input name="title" required placeholder="Add a task, e.g. Write Part A introduction" aria-label="Task title" />
+        <select name="owner_id" id="ownerSelect" aria-label="Who is doing it"></select>
+        <input name="deadline" type="date" aria-label="Task due date" />
+        <button type="submit">Add</button>
+      </form>
+      <div class="actions">
+        <button id="shareBtn" class="ghost">Copy invite link</button>
+        <button id="aiBtn" class="ghost">Tasks from brief</button>
+      </div>
     </div>
 
-    <form id="taskForm" class="card row">
-      <input name="title" required placeholder="New task, e.g. Write Part A introduction" />
-      <select name="owner_id" id="ownerSelect"></select>
-      <input name="deadline" type="date" />
-      <button type="submit">Add task</button>
-    </form>
-
     <section class="board">
-      <div class="col" data-status="todo"><h2>To do</h2><div class="list"></div></div>
-      <div class="col" data-status="doing"><h2>Doing</h2><div class="list"></div></div>
-      <div class="col" data-status="done"><h2>Done</h2><div class="list"></div></div>
+      <div class="col" data-status="todo"><h2>To do <span class="count"></span></h2><div class="list"></div></div>
+      <div class="col" data-status="doing"><h2>Doing <span class="count"></span></h2><div class="list"></div></div>
+      <div class="col" data-status="done"><h2>Done <span class="count"></span></h2><div class="list"></div></div>
     </section>
 
     <section class="card">
@@ -74,20 +106,22 @@
     </section>
   </main>
 
-  <!-- AI dialog -->
   <dialog id="aiDialog">
     <form method="dialog" id="aiForm">
       <h2>Make tasks from the brief</h2>
-      <textarea id="aiText" rows="10" placeholder="Paste the assignment brief from WBLE, or your group's WhatsApp discussion…"></textarea>
-      <p id="aiStatus" class="muted"></p>
+      <p class="hint">Paste the assignment brief from WBLE, or your group's WhatsApp discussion. You can check the tasks before adding them.</p>
+      <textarea id="aiText" rows="9" placeholder="Paste here…"></textarea>
+      <p id="aiStatus" class="hint"></p>
       <div id="aiPreview"></div>
       <menu>
         <button value="cancel" class="ghost">Close</button>
-        <button id="aiGo" type="button">Generate</button>
+        <button id="aiGo" type="button">Generate tasks</button>
         <button id="aiAdd" type="button" class="hidden">Add these tasks</button>
       </menu>
     </form>
   </dialog>
+
+  <div id="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
   <script type="module" src="app.js"></script>

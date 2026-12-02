@@ -18,6 +18,14 @@ const today = () => new Date(new Date().toDateString());
 const daysUntil = (d) => Math.round((new Date(d + "T00:00:00") - today()) / 86400000); // local dates
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
+// ---------- Small UI helpers ----------
+const initials = (n) => String(n || "?").trim().split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+const colorOf = (id) => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return "c" + (h % 6); };
+const avatar = (m) => m ? `<em class="av ${colorOf(m.id)}" title="${esc(m.name)}">${esc(initials(m.name))}</em>` : `<em class="av none" title="Unassigned">?</em>`;
+const fmtDate = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-MY", { day: "numeric", month: "short" });
+let toastTimer;
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2200); }
+
 // ---------- My boards (saved to your Google account, or this device if signed out) ----------
 const KEY = "gk_boards";
 const localBoards = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
@@ -49,11 +57,11 @@ async function showMyBoards() {
     const d = b.due ? daysUntil(b.due) : null;
     const when = d === null ? "" : d < 0 ? `${-d} days late` : d === 0 ? "due today" : `${d} days left`;
     return `<div class="boardItem">
-      <a href="?g=${encodeURIComponent(b.id)}"><small>${esc(b.subject)}</small><b>${esc(b.name)}</b></a>
-      <span class="muted">${when}</span>
-      <button class="ghost forget" data-forget="${esc(b.id)}" title="Remove from my list">✕</button>
+      <a href="?g=${encodeURIComponent(b.id)}"><span class="bIcon ${colorOf(b.id)}">${esc((b.subject || b.name || "?").slice(0, 2).toUpperCase())}</span><span class="bText"><b>${esc(b.name)}</b><small>${esc(b.subject)}</small></span></a>
+      <span class="when ${d !== null && d < 3 ? "urgent" : ""}">${when}</span>
+      <button class="ghost forget" data-forget="${esc(b.id)}" title="Remove from my list" aria-label="Remove from my list">✕</button>
     </div>`;
-  }).join("") : `<p class="muted">No boards yet. Create one below, or open a board link someone shared.</p>`;
+  }).join("") : `<div class="empty">No boards yet. Create one, or open an invite link from your group chat.</div>`;
 }
 
 // ---------- Google sign-in ----------
@@ -107,8 +115,10 @@ async function loadBoard() {
   $("#gName").textContent = g.name;
   $("#gSubject").textContent = g.subject || "";
   const d = daysUntil(g.due_date);
-  $("#gDays").textContent = d >= 0 ? d : `${-d} late`;
+  $("#gDays").textContent = d >= 0 ? d : -d;
+  $("#gDaysLabel").textContent = d < 0 ? "days late" : d === 1 ? "day to submit" : "days to submit";
   $(".countdown").classList.toggle("late", d < 3);
+  $("#avatars").innerHTML = members.map(avatar).join("");
   $("#ownerSelect").innerHTML = `<option value="">Unassigned</option>` +
     members.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
   groupName = g.name; groupMeta = { subject: g.subject, due: g.due_date };
@@ -121,35 +131,55 @@ async function loadBoard() {
 }
 
 function render() {
-  const name = (id) => members.find((x) => x.id === id)?.name || "Unassigned";
+  const mem = (id) => members.find((x) => x.id === id);
   document.querySelectorAll(".col").forEach((col) => {
     const st = col.dataset.status;
-    col.querySelector(".list").innerHTML = tasks.filter((t) => t.status === st).map((t) => {
-      const overdue = t.deadline && t.status !== "done" && daysUntil(t.deadline) < 0;
-      return `<div class="task ${overdue ? "overdue" : ""}">
+    const list = tasks.filter((t) => t.status === st);
+    col.querySelector(".count").textContent = list.length;
+    col.querySelector(".list").innerHTML = list.map((t) => {
+      const d = t.deadline ? daysUntil(t.deadline) : null;
+      const late = d !== null && d < 0 && st !== "done";
+      const soon = d !== null && d >= 0 && d <= 1 && st !== "done";
+      const due = t.deadline ? `<span class="due ${late ? "late" : soon ? "soon" : ""}">${late ? "Overdue · " : ""}${fmtDate(t.deadline)}</span>` : "";
+      const main = st === "todo" ? `<button class="go" data-id="${t.id}" data-to="doing">Start</button>`
+        : st === "doing" ? `<button class="go ok" data-id="${t.id}" data-to="done">Mark done</button>`
+        : `<button class="go ghost" data-id="${t.id}" data-to="doing">Reopen</button>`;
+      const m = mem(t.owner_id);
+      return `<article class="task ${late ? "overdue" : ""}">
         <p>${esc(t.title)}</p>
-        <div class="meta">
-          <select class="edit" data-field="owner_id" data-id="${t.id}">
-            <option value="">👤 Unassigned</option>
-            ${members.map((m) => `<option value="${m.id}" ${m.id === t.owner_id ? "selected" : ""}>👤 ${esc(m.name)}</option>`).join("")}
-          </select>
-          <input class="edit" type="date" data-field="deadline" data-id="${t.id}" value="${t.deadline || ""}" />
+        <div class="tRow">
+          <label class="owner">${avatar(m)}<span>${esc(m ? m.name : "Unassigned")}</span>
+            <select class="edit" data-field="owner_id" data-id="${t.id}" aria-label="Change owner">
+              <option value="">Unassigned</option>
+              ${members.map((x) => `<option value="${x.id}" ${x.id === t.owner_id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}
+            </select></label>
+          ${due}
         </div>
-        <div class="moves">
-          ${st !== "todo" ? `<button data-id="${t.id}" data-to="${st === "done" ? "doing" : "todo"}">←</button>` : ""}
-          ${st !== "done" ? `<button data-id="${t.id}" data-to="${st === "todo" ? "doing" : "done"}">${st === "doing" ? "✓ Done" : "Start →"}</button>` : ""}
-          ${st !== "done" && t.owner_id ? `<button data-remind="${t.id}" title="Remind on WhatsApp">Remind on WhatsApp</button>` : ""}
-          <button data-del="${t.id}" aria-label="Delete task">Delete</button>
-        </div></div>`;
-    }).join("") || `<p class="muted">Nothing here</p>`;
+        <div class="tActions">
+          ${main}
+          <details class="more"><summary aria-label="More options">•••</summary>
+            <div class="menu">
+              <label>Due date<input class="edit" type="date" data-field="deadline" data-id="${t.id}" value="${t.deadline || ""}" /></label>
+              ${st !== "done" && t.owner_id ? `<button class="ghost" data-remind="${t.id}">Remind on WhatsApp</button>` : ""}
+              ${st === "doing" ? `<button class="ghost" data-id="${t.id}" data-to="todo">Move back to To do</button>` : ""}
+              <button class="ghost danger" data-del="${t.id}">Delete task</button>
+            </div>
+          </details>
+        </div>
+      </article>`;
+    }).join("") || `<div class="empty">${st === "todo" ? "Nothing waiting. Add a task above." : st === "doing" ? "Tap Start on a task when you begin it." : "Finished tasks land here."}</div>`;
   });
 
-  // Contribution tracker
+  const doneN = tasks.filter((t) => t.status === "done").length;
+  const pct = tasks.length ? Math.round((doneN / tasks.length) * 100) : 0;
+  $("#progFill").style.width = pct + "%";
+  $("#progText").textContent = tasks.length ? `${doneN} of ${tasks.length} tasks done` : "No tasks yet";
+
   $("#contrib").innerHTML = members.map((m) => {
     const mine = tasks.filter((t) => t.owner_id === m.id);
     const done = mine.filter((t) => t.status === "done").length;
-    const pct = mine.length ? Math.round((done / mine.length) * 100) : 0;
-    return `<div class="bar"><span>${esc(m.name)}</span><div class="track"><div class="fill" style="width:${pct}%"></div></div><span>${done}/${mine.length} done</span></div>`;
+    const p = mine.length ? Math.round((done / mine.length) * 100) : 0;
+    return `<div class="bar">${avatar(m)}<span class="bn">${esc(m.name)}</span><div class="track"><div class="fill" style="width:${p}%"></div></div><span class="bc">${done}/${mine.length}</span></div>`;
   }).join("");
 }
 
@@ -157,7 +187,7 @@ async function addTask(e) {
   e.preventDefault();
   const f = new FormData(e.target);
   const t = { title: f.get("title"), owner_id: f.get("owner_id") || null, deadline: f.get("deadline") || null, status: "todo", created_at: now() };
-  try { await addDoc(col(groupId, "tasks"), t); e.target.reset(); }
+  try { await addDoc(col(groupId, "tasks"), t); e.target.reset(); toast("Task added"); }
   catch (err) { alert(err.message); }
 }
 
@@ -165,9 +195,11 @@ async function onBoardClick(e) {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.to) {
     await updateDoc(doc(col(groupId, "tasks"), b.dataset.id), { status: b.dataset.to });
+    toast(b.dataset.to === "done" ? "Nice, marked as done" : b.dataset.to === "doing" ? "Moved to Doing" : "Moved to To do");
   } else if (b.dataset.del) {
     if (!confirm("Delete this task?")) return;
     await deleteDoc(doc(col(groupId, "tasks"), b.dataset.del));
+    toast("Task deleted");
   } else if (b.dataset.remind) {
     remind(tasks.find((t) => t.id === b.dataset.remind));
   }
@@ -177,6 +209,7 @@ async function onBoardClick(e) {
 async function onBoardChange(e) {
   const el = e.target.closest(".edit"); if (!el) return;
   await updateDoc(doc(col(groupId, "tasks"), el.dataset.id), { [el.dataset.field]: el.value || null });
+  toast(el.dataset.field === "deadline" ? "Due date updated" : "Owner updated");
 }
 
 // ---------- WhatsApp reminder ----------
@@ -205,7 +238,7 @@ async function aiGenerate() {
     if (!r.ok) throw new Error(j.error || "AI failed");
     aiTasks = j.tasks || [];
     $("#aiPreview").innerHTML = aiTasks.map((t) =>
-      `<div class="task"><p>${esc(t.title)}</p><div class="meta"><span>👤 ${esc(t.owner || "Unassigned")}</span><span>${t.deadline ? "📅 " + t.deadline : ""}</span></div></div>`).join("");
+      `<article class="task"><p>${esc(t.title)}</p><div class="tRow"><span class="owner"><span>${esc(t.owner || "Unassigned")}</span></span>${t.deadline ? `<span class="due">${fmtDate(t.deadline)}</span>` : ""}</div></article>`).join("");
     $("#aiStatus").textContent = `${aiTasks.length} tasks found. Check them, then add.`;
     $("#aiAdd").classList.toggle("hidden", !aiTasks.length);
   } catch (err) { $("#aiStatus").textContent = "⚠️ " + err.message; }
@@ -220,7 +253,7 @@ async function aiAdd() {
     b.set(ref, row);
   });
   try { await b.commit(); } catch (err) { return alert(err.message); }
-  $("#aiDialog").close();
+  $("#aiDialog").close(); toast(`${aiTasks.length} tasks added`);
   $("#aiText").value = ""; $("#aiPreview").innerHTML = ""; $("#aiStatus").textContent = "";
 }
 
@@ -233,7 +266,7 @@ if (groupId) {
   $("#taskForm").addEventListener("submit", addTask);
   $(".board").addEventListener("click", onBoardClick);
   $(".board").addEventListener("change", onBoardChange);
-  $("#shareBtn").onclick = async () => { await navigator.clipboard.writeText(location.href); $("#shareBtn").textContent = "Link copied"; };
+  $("#shareBtn").onclick = async () => { await navigator.clipboard.writeText(location.href); toast("Invite link copied. Paste it in your group chat."); };
   $("#aiBtn").onclick = () => $("#aiDialog").showModal();
   $("#aiGo").onclick = aiGenerate;
   $("#aiAdd").onclick = aiAdd;
