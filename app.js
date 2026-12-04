@@ -156,7 +156,7 @@ function render() {
         : st === "doing" ? `<button class="go ok" data-id="${t.id}" data-to="done">Mark done</button>`
         : `<button class="go ghost" data-id="${t.id}" data-to="doing">Reopen</button>`;
       const m = mem(t.owner_id);
-      return `<article class="task ${late ? "overdue" : ""}">
+      return `<article class="task ${late ? "overdue" : ""}" data-id="${t.id}">
         <p>${esc(t.title)}</p>
         <div class="tRow">
           <label class="owner">${avatar(m)}<span>${esc(m ? m.name : "Unassigned")}</span>
@@ -185,6 +185,22 @@ function render() {
   const pct = mine.length ? Math.round((doneN / mine.length) * 100) : 0;
   $("#progFill").style.width = pct + "%";
   $("#progText").textContent = mine.length ? `${doneN} of ${mine.length} tasks done` : "No tasks yet";
+
+  // Deadline alert bar: overdue / due soon, not-done tasks only
+  const notDone = mine.filter((t) => t.status !== "done" && t.deadline);
+  const overdue = notDone.filter((t) => daysUntil(t.deadline) < 0);
+  const dueToday = notDone.filter((t) => daysUntil(t.deadline) === 0);
+  const dueSoon = notDone.filter((t) => daysUntil(t.deadline) === 1);
+  const bar = $("#alertBar");
+  const parts = [];
+  if (overdue.length) parts.push(`${overdue.length} task${overdue.length > 1 ? "s" : ""} overdue`);
+  if (dueToday.length) parts.push(`${dueToday.length} due today`);
+  if (dueSoon.length) parts.push(`${dueSoon.length} due tomorrow`);
+  if (parts.length) {
+    bar.textContent = parts.join(" · ");
+    bar.className = "alertBar " + (overdue.length ? "red" : "yellow");
+    bar.dataset.first = (overdue[0] || dueToday[0] || dueSoon[0]).id;
+  } else { bar.className = "alertBar hidden"; delete bar.dataset.first; }
 
   $("#contrib").innerHTML = members.map((m) => {
     const mine = tasks.filter((t) => t.owner_id === m.id);
@@ -440,6 +456,13 @@ if (groupId) {
   $(".board").addEventListener("change", onBoardChange);
   $("#shareBtn").onclick = copyInvite;
   $("#myTasksBtn").onclick = toggleMyTasks;
+  const gotoFirstAlert = () => {
+    const bar = $("#alertBar");
+    const card = bar.dataset.first && document.querySelector(`article.task[data-id="${bar.dataset.first}"]`);
+    if (card) { card.scrollIntoView({ behavior: "smooth", block: "center" }); card.classList.add("flash"); setTimeout(() => card.classList.remove("flash"), 1600); }
+  };
+  $("#alertBar").onclick = gotoFirstAlert;
+  $("#alertBar").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); gotoFirstAlert(); } };
   $("#editBoardBtn").onclick = openEditBoard;
   $("#editBoardSave").onclick = saveBoardEdits;
   $("#editBoardForm").addEventListener("submit", (e) => { e.preventDefault(); saveBoardEdits(); });
