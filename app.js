@@ -401,6 +401,38 @@ function pickMe() {
 }
 function toggleMyTasks() { myOwner ? applyMyOwner(null) : pickMe(); }
 
+// ---------- Contribution summary (peer evaluation) ----------
+function contribRows() {
+  return members.map((m) => {
+    const mine = tasks.filter((t) => t.owner_id === m.id);
+    const done = mine.filter((t) => t.status === "done");
+    return { m, mine, done, pct: mine.length ? Math.round((done.length / mine.length) * 100) : 0 };
+  });
+}
+function contribText(rows) {
+  const lines = [`Contribution summary — ${groupName}`, ""];
+  for (const { m, mine, done, pct } of rows) {
+    lines.push(`${m.name}: ${done.length}/${mine.length} tasks done (${pct}%)`);
+    done.forEach((t) => lines.push(`  - ${t.title}`));
+    lines.push("");
+  }
+  return lines.join("\n").trim();
+}
+function openContrib() {
+  const rows = contribRows();
+  $("#contribSummary").innerHTML = rows.map(({ m, mine, done, pct }) => `<div class="csRow">
+      <div class="csHead">${avatar(m)}<b>${esc(m.name)}</b><span class="bc">${done.length}/${mine.length} · ${pct}%</span></div>
+      ${done.length ? `<ul>${done.map((t) => `<li>${esc(t.title)}</li>`).join("")}</ul>` : `<p class="csNone">No finished tasks yet.</p>`}
+    </div>`).join("") || `<div class="empty">No members.</div>`;
+  $("#contribDialog").showModal();
+}
+async function copyContrib() {
+  const text = contribText(contribRows());
+  try { await navigator.clipboard.writeText(text); toast("Summary copied to clipboard"); }
+  catch { prompt("Copy this summary:", text); }
+  $("#contribDialog").close();
+}
+
 // ---------- Edit board (details + members) ----------
 function openEditBoard() {
   const f = $("#editBoardForm");
@@ -463,6 +495,8 @@ if (groupId) {
   };
   $("#alertBar").onclick = gotoFirstAlert;
   $("#alertBar").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); gotoFirstAlert(); } };
+  $("#contribBtn").onclick = openContrib;
+  $("#contribCopy").onclick = copyContrib;
   $("#editBoardBtn").onclick = openEditBoard;
   $("#editBoardSave").onclick = saveBoardEdits;
   $("#editBoardForm").addEventListener("submit", (e) => { e.preventDefault(); saveBoardEdits(); });

@@ -117,8 +117,23 @@
     <section class="card">
       <h2>Who has done their part</h2>
       <div id="contrib"></div>
+      <div class="actions" style="margin-top:14px">
+        <button id="contribBtn" class="ghost small">Contribution summary</button>
+      </div>
     </section>
   </main>
+
+  <dialog id="contribDialog">
+    <div>
+      <h2>Contribution summary</h2>
+      <p class="hint">For peer evaluation reports. Copy and paste it into your submission.</p>
+      <div id="contribSummary" class="contribSummary"></div>
+      <menu>
+        <button value="cancel" class="ghost">Close</button>
+        <button id="contribCopy" type="button" class="small">Copy as text</button>
+      </menu>
+    </div>
+  </dialog>
 
   <dialog id="editBoardDialog">
     <form method="dialog" id="editBoardForm">
