@@ -184,6 +184,10 @@ textarea{resize:vertical}
 .track{height:14px;border-radius:4px;background:#EEF3F9;overflow:hidden}
 .fill{height:100%;background:var(--hl);border-right:3px solid var(--ink);transition:width .5s ease}
 
+/* ---------- Digest ---------- */
+.digestBody{white-space:pre-wrap;font:14px/1.6 var(--body);background:#F7F9FD;border:1px solid var(--line);border-radius:var(--r-md);
+  padding:14px;max-height:52vh;overflow:auto;color:var(--ink2)}
+
 /* ---------- Contribution summary ---------- */
 .contribSummary{max-height:52vh;overflow:auto}
 .csRow{padding:12px 0;border-top:1px solid var(--line)}

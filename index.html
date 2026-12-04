@@ -102,6 +102,7 @@
       <div class="actions">
         <button id="shareBtn" class="ghost">Copy invite link</button>
         <button id="myTasksBtn" class="ghost">My tasks</button>
+        <button id="digestBtn" class="ghost">Daily update</button>
         <button id="aiBtn" class="ghost">Split assignment file</button>
       </div>
     </div>
@@ -122,6 +123,19 @@
       </div>
     </section>
   </main>
+
+  <dialog id="digestDialog">
+    <form method="dialog">
+      <h2>Daily update for the group</h2>
+      <p class="hint">Copy this and send it to the group chat so everyone knows where things stand.</p>
+      <div id="digestBody" class="digestBody"></div>
+      <menu>
+        <button value="cancel" class="ghost">Close</button>
+        <button id="digestCopy" type="button" class="small">Copy</button>
+        <button id="digestWA" type="button" class="small">Open WhatsApp</button>
+      </menu>
+    </form>
+  </dialog>
 
   <dialog id="contribDialog">
     <form method="dialog">

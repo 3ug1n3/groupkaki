@@ -401,6 +401,36 @@ function pickMe() {
 }
 function toggleMyTasks() { myOwner ? applyMyOwner(null) : pickMe(); }
 
+// ---------- WhatsApp daily digest ----------
+function buildDigest() {
+  const notDone = tasks.filter((t) => t.status !== "done");
+  const overdue = notDone.filter((t) => t.deadline && daysUntil(t.deadline) < 0);
+  const dueToday = notDone.filter((t) => t.deadline && daysUntil(t.deadline) === 0);
+  const dueSoon = notDone.filter((t) => t.deadline && daysUntil(t.deadline) === 1);
+  const doing = notDone.filter((t) => t.status === "doing");
+  const doneN = tasks.length - notDone.length;
+  const pct = tasks.length ? Math.round((doneN / tasks.length) * 100) : 0;
+  const lines = [`Eh guys, update for ${groupName} 👋`];
+  if (overdue.length) lines.push(`⚠️ Overdue: ${overdue.map(taskWho).join(", ")}`);
+  if (dueToday.length) lines.push(`🔥 Due today: ${dueToday.map(taskWho).join(", ")}`);
+  if (dueSoon.length) lines.push(`⏰ Due tomorrow: ${dueSoon.map(taskWho).join(", ")}`);
+  if (doing.length) lines.push(`Working on it now:`, ...doing.map((t) => `• ${remindee(t)} — ${t.title}`));
+  lines.push(`Progress: ${doneN}/${tasks.length} done (${pct}%) — keep it up 💪`);
+  return lines.join("\n");
+}
+const taskWho = (t) => `"${t.title}" (${remindee(t)})`;
+const remindee = (t) => members.find((m) => m.id === t.owner_id)?.name || "anyone";
+function openDigest() {
+  $("#digestBody").textContent = buildDigest();
+  $("#digestDialog").showModal();
+}
+async function copyDigest() {
+  const text = buildDigest();
+  try { await navigator.clipboard.writeText(text); toast("Digest copied to clipboard"); }
+  catch { prompt("Copy this digest:", text); }
+}
+function waDigest() { window.open("https://wa.me/?text=" + encodeURIComponent(buildDigest()), "_blank"); }
+
 // ---------- Contribution summary (peer evaluation) ----------
 function contribRows() {
   return members.map((m) => {
@@ -495,6 +525,9 @@ if (groupId) {
   };
   $("#alertBar").onclick = gotoFirstAlert;
   $("#alertBar").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); gotoFirstAlert(); } };
+  $("#digestBtn").onclick = openDigest;
+  $("#digestCopy").onclick = copyDigest;
+  $("#digestWA").onclick = waDigest;
   $("#contribBtn").onclick = openContrib;
   $("#contribCopy").onclick = copyContrib;
   $("#editBoardBtn").onclick = openEditBoard;
