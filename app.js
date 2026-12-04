@@ -385,6 +385,50 @@ function pickMe() {
 }
 function toggleMyTasks() { myOwner ? applyMyOwner(null) : pickMe(); }
 
+// ---------- Edit board (details + members) ----------
+function openEditBoard() {
+  const f = $("#editBoardForm");
+  f.name.value = groupName;
+  f.subject.value = groupMeta.subject || "";
+  f.due_date.value = groupMeta.due || "";
+  f.members.value = members.map((m) => m.name).join("\n");
+  $("#editBoardStatus").textContent = "";
+  $("#editBoardDialog").showModal();
+}
+
+async function saveBoardEdits() {
+  const f = $("#editBoardForm");
+  const name = f.name.value.trim();
+  const names = f.members.value.split("\n").map((n) => n.trim()).filter(Boolean);
+  if (!name || !names.length) { $("#editBoardStatus").textContent = "Give the board a name and at least one member."; return; }
+  const kept = {};
+  for (const m of members) {
+    const match = names.find((n) => n.toLowerCase() === m.name.toLowerCase());
+    if (match !== undefined) kept[m.id] = match;
+  }
+  const removed = members.filter((m) => !(m.id in kept));
+  if (removed.length && !confirm(`${removed.length === 1 ? removed[0].name : removed.length + " members"} will be removed from the board and their tasks unassigned. Continue?`)) return;
+  $("#editBoardSave").disabled = true;
+  $("#editBoardStatus").textContent = "Saving…";
+  try {
+    const keptNames = new Set(Object.values(kept).map((n) => n.toLowerCase()));
+    const added = names.filter((n) => !keptNames.has(n.toLowerCase()) && !removed.some((m) => m.name.toLowerCase() === n.toLowerCase()));
+    const b = writeBatch(fdb);
+    b.update(doc(fdb, "groups", groupId), { name, subject: f.subject.value.trim(), due_date: f.due_date.value || null });
+    for (const [id, newName] of Object.entries(kept)) b.update(doc(col(groupId, "members"), id), { name: newName });
+    removed.forEach((m) => b.delete(doc(col(groupId, "members"), m.id)));
+    let order = members.reduce((mx, m) => Math.max(mx, m.order ?? 0), 0);
+    added.forEach((n) => b.set(doc(col(groupId, "members")), { name: n, order: ++order }));
+    const orphans = tasks.filter((t) => t.owner_id && removed.some((m) => m.id === t.owner_id));
+    orphans.forEach((t) => b.update(doc(col(groupId, "tasks"), t.id), { owner_id: null }));
+    await b.commit();
+    $("#editBoardDialog").close();
+    toast("Board updated");
+    location.reload(); // refresh members, avatars and owner lists from Firestore
+  } catch (err) { $("#editBoardStatus").textContent = "Could not save: " + err.message; }
+  finally { $("#editBoardSave").disabled = false; }
+}
+
 // ---------- Start ----------
 $("#signInBtn").onclick = doSignIn;
 $("#signInBtn2").onclick = doSignIn;
@@ -396,6 +440,9 @@ if (groupId) {
   $(".board").addEventListener("change", onBoardChange);
   $("#shareBtn").onclick = copyInvite;
   $("#myTasksBtn").onclick = toggleMyTasks;
+  $("#editBoardBtn").onclick = openEditBoard;
+  $("#editBoardSave").onclick = saveBoardEdits;
+  $("#editBoardForm").addEventListener("submit", (e) => { e.preventDefault(); saveBoardEdits(); });
   $("#setupShare").onclick = copyInvite;
   $("#setupHide").onclick = () => { lsSet(setupKey(), "hidden"); updateSetup(); };
   if (!lsGet("gk_guide_seen")) setTimeout(openGuide, 600);
