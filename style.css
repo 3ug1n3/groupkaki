@@ -249,6 +249,7 @@ dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:16px 
 .drop b{font-size:16px}.drop small{color:var(--ink3);font-weight:400}
 .pasteAlt summary{cursor:pointer;font-size:14px;font-weight:700;color:var(--ink2);margin-bottom:8px}
 .aiTask{display:grid;grid-template-columns:1fr 130px 120px;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.aiTask .rsTitle{font-weight:700;font-size:14px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .aiTask input,.aiTask select{margin:0;padding:7px 9px;font-size:14px}
 #aiPreview{max-height:42vh;overflow:auto}
 @media (max-width:640px){.aiTask{grid-template-columns:1fr 1fr}.aiTask input[type=text]{grid-column:1/-1}}

@@ -485,7 +485,13 @@ async function saveBoardEdits() {
     if (match !== undefined) kept[m.id] = match;
   }
   const removed = members.filter((m) => !(m.id in kept));
-  if (removed.length && !confirm(`${removed.length === 1 ? removed[0].name : removed.length + " members"} will be removed from the board and their tasks unassigned. Continue?`)) return;
+  const orphans = tasks.filter((t) => t.owner_id && t.status !== "done" && removed.some((m) => m.id === t.owner_id));
+  let useAI = false;
+  if (removed.length) {
+    const who = removed.length === 1 ? removed[0].name : removed.length + " members";
+    if (orphans.length) useAI = confirm(`${who} will be removed from the board.\n\n${orphans.length} unfinished task(s) still belong to them.\n\nOK = share their tasks with the others using AI\nCancel = remove and leave tasks unassigned`);
+    else if (!confirm(`${who} will be removed from the board. Continue?`)) return;
+  }
   $("#editBoardSave").disabled = true;
   $("#editBoardStatus").textContent = "Saving…";
   try {
@@ -497,14 +503,83 @@ async function saveBoardEdits() {
     removed.forEach((m) => b.delete(doc(col(groupId, "members"), m.id)));
     let order = members.reduce((mx, m) => Math.max(mx, m.order ?? 0), 0);
     added.forEach((n) => b.set(doc(col(groupId, "members")), { name: n, order: ++order }));
-    const orphans = tasks.filter((t) => t.owner_id && removed.some((m) => m.id === t.owner_id));
     orphans.forEach((t) => b.update(doc(col(groupId, "tasks"), t.id), { owner_id: null }));
     await b.commit();
     $("#editBoardDialog").close();
     toast("Board updated");
-    location.reload(); // refresh members, avatars and owner lists from Firestore
-  } catch (err) { $("#editBoardStatus").textContent = "Could not save: " + err.message; }
+    if (useAI && orphans.length) await openReSplit(orphans, Object.values(kept), added);
+    else location.reload(); // refresh members, avatars and owner lists from Firestore
+  } catch (err) { $("#editBoardStatus").textContent = "Could not save: " + err.message; $("#editBoardDialog").showModal(); }
   finally { $("#editBoardSave").disabled = false; }
+}
+
+// ---------- AI re-split when a member leaves ----------
+let reSplitTasks = [], reSplitMembers = [];
+async function openReSplit(orphans, keptMembers, addedNames) {
+  reSplitTasks = orphans.map((t) => ({ ...t, newOwner: null }));
+  $("#reSplitStatus").textContent = "Asking the AI to share the tasks fairly…";
+  $("#reSplitSave").classList.add("hidden");
+  $("#reSplitPreview").innerHTML = "";
+  $("#reSplitDialog").showModal();
+  // The board edits are already committed, so pull the fresh member list (renames + adds included)
+  const fresh = await getDocs(query(col(groupId, "members"), orderBy("order"))).catch(() => null);
+  reSplitMembers = fresh ? fresh.docs.map((d) => ({ id: d.id, ...d.data() })) : [...keptMembers, ...addedNames.map((n) => ({ id: null, name: n, order: 0 }))];
+  const leftIds = orphans.map((t) => t.owner_id);
+  const roster = reSplitMembers.map((m) => ({ name: m.name, count: tasks.filter((t) => t.owner_id === m.id && t.status !== "done" && !leftIds.includes(t.owner_id)).length }));
+  let ok = false;
+  if (roster.length) {
+    try {
+      const r = await fetch("/api/breakdown", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "reassign", tasks: orphans.map((t) => ({ id: t.id, title: t.title, deadline: t.deadline || null })), members: roster }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "AI failed");
+      for (const a of j.assign) {
+        const t = reSplitTasks.find((x) => x.id === a.task_id);
+        const m = reSplitMembers.find((x) => x.name.toLowerCase() === String(a.owner || "").trim().toLowerCase());
+        if (t && m) t.newOwner = m.name;
+      }
+      if (reSplitTasks.every((t) => t.newOwner)) ok = true;
+    } catch { ok = false; }
+  }
+  if (!ok) {
+    // Round-robin fallback: least loaded first, then alternate
+    const order = roster.slice().sort((a, b) => a.count - b.count);
+    if (order.length) {
+      let idx = 0;
+      for (const t of reSplitTasks) { if (!t.newOwner) t.newOwner = order[idx++ % order.length].name; }
+    }
+    $("#reSplitStatus").textContent = "AI could not re-split — shared out evenly instead. Change any task below if you like.";
+  } else $("#reSplitStatus").textContent = "AI shared out the tasks. Change any owner below, then save.";
+  renderReSplit();
+  $("#reSplitSave").classList.remove("hidden");
+}
+function renderReSplit() {
+  const names = reSplitMembers.map((m) => m.name);
+  $("#reSplitPreview").innerHTML = reSplitTasks.map((t, i) => `<div class="aiTask">
+      <span class="rsTitle">${esc(t.title)}</span>
+      <select data-resplit="${i}" aria-label="New owner">
+        <option value="">Unassigned</option>
+        ${names.map((n) => `<option value="${esc(n)}" ${n === t.newOwner ? "selected" : ""}>${esc(n)}</option>`).join("")}
+      </select>
+    </div>`).join("");
+}
+$("#reSplitPreview").addEventListener("change", (e) => {
+  const el = e.target.closest("[data-resplit]"); if (!el) return;
+  reSplitTasks[+el.dataset.resplit].newOwner = el.value || null;
+});
+async function saveReSplit() {
+  const b = writeBatch(fdb);
+  reSplitTasks.forEach((t) => {
+    if (!t.newOwner) return;
+    const m = reSplitMembers.find((x) => x.name === t.newOwner);
+    if (m && m.id) b.update(doc(col(groupId, "tasks"), t.id), { owner_id: m.id });
+  });
+  try { await b.commit(); } catch (err) { return $("#reSplitStatus").textContent = "Could not save: " + err.message; }
+  $("#reSplitDialog").close();
+  toast("Tasks reassigned");
+  location.reload();
 }
 
 // ---------- Start ----------
@@ -530,6 +605,7 @@ if (groupId) {
   $("#digestWA").onclick = waDigest;
   $("#contribBtn").onclick = openContrib;
   $("#contribCopy").onclick = copyContrib;
+  $("#reSplitSave").onclick = saveReSplit;
   $("#editBoardBtn").onclick = openEditBoard;
   $("#editBoardSave").onclick = saveBoardEdits;
   $("#editBoardForm").addEventListener("submit", (e) => { e.preventDefault(); saveBoardEdits(); });
