@@ -17,6 +17,8 @@ let members = [], tasks = [], aiTasks = [], groupName = "", groupMeta = {}, myOw
 const today = () => new Date(new Date().toDateString());
 const daysUntil = (d) => Math.round((new Date(d + "T00:00:00") - today()) / 86400000); // local dates
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 
 // ---------- Small UI helpers ----------
 const initials = (n) => String(n || "?").trim().split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
@@ -25,6 +27,155 @@ const avatar = (m) => m ? `<em class="av ${colorOf(m.id)}" title="${esc(m.name)}
 const fmtDate = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-MY", { day: "numeric", month: "short" });
 let toastTimer;
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2200); }
+
+// ---------- Language (EN / BM) ----------
+const STR = {
+  en: {
+    guide: "Guide", signIn: "Sign in with Google", signOut: "Sign out",
+    heroTitle: "Stop chasing your groupmates in WhatsApp.", heroText: "One shared board for the whole assignment. Split the parts, see who has finished, and send a nudge when someone goes quiet.",
+    ctaCreate: "Create a board", ctaBoards: "Open my boards",
+    step1b: "Make a board", step1s: "Name the assignment, add the due date and your groupmates.",
+    step2b: "Share one link", step2s: "Paste it in the group chat. Nobody needs to install anything.",
+    step3b: "Tick off your part", step3s: "Everyone sees progress live, and who still owes work.",
+    myBoards: "My boards", signInHint: "Sign in to keep your boards on every device.",
+    newBoard: "New board", labelName: "Assignment name", labelSubject: "Subject code", labelDue: "Due date",
+    labelMembers: "Group members", onePerLine: "one name per line", createBoard: "Create board",
+    phName: "e.g. IoT Smart Home Report", addTaskPh: "Add a task, e.g. Write Part A introduction",
+    editBoard: "Edit board", taskTitle: "Task title", whoDoing: "Who is doing it",
+    copyInvite: "Copy invite link", myTasks: "My tasks", dailyUpdate: "Daily update", splitFile: "Split assignment file",
+    setupHead: "Get your group started", hide: "Hide",
+    setup1b: "Add the tasks", setup1s: "Type each part of the assignment in the bar below and pick who does it.",
+    setup2b: "Send the invite link", setup2s: "Copy the link and paste it in your group WhatsApp.",
+    setup3b: "Start the first task", setup3s: "Tap Start on your part so the group sees things moving.",
+    add: "Add", colTodo: "To do", colDoing: "Doing", colDone: "Done",
+    whoDone: "Who has done their part", contribSummary: "Contribution summary",
+    alertAria: "Scroll to the first task needing attention",
+    digestTitle: "Daily update for the group", digestHint: "Copy this and send it to the group chat so everyone knows where things stand.",
+    copy: "Copy", openWA: "Open WhatsApp", close: "Close",
+    contribTitle: "Contribution summary", contribHint: "For peer evaluation reports. Copy and paste it into your submission.", copyText: "Copy as text",
+    renameKeeps: "renaming keeps their tasks", editHint: "Remove a name and save: their tasks become unassigned. New names join the board.",
+    cancel: "Cancel", saveChanges: "Save changes",
+    reSplitTitle: "Share their tasks with the others using AI", unassignInstead: "Unassign all instead", saveAssign: "Save assignment",
+    aiTitle: "Split the assignment for us",
+    aiHint: "Upload the assignment question (PDF or Word) and GroupKaki will read it, break it into tasks and share them fairly between your members. You can check everything before adding.",
+    dropTitle: "Choose the assignment file", dropSub: "PDF, Word (.docx) or text · or drag it here",
+    pasteAlt: "Or paste the text instead", pastePh: "Paste the brief, or your group's WhatsApp discussion…",
+    readSplit: "Read and split", addThese: "Add these tasks",
+    g1h: "One board for your group", g1p: "Every task of the assignment lives here: who is doing it, when it's due, and whether it's done. Anyone with the link can see and update it.",
+    g2h: "Move your own tasks", g2p: "Find the task with your name. Tap Start when you begin and Mark done when you finish. Tap the name to change who owns a task.",
+    g3h: "More options in •••", g3p: "Change the due date, send a friendly reminder on WhatsApp, or delete a task. Late tasks turn red so nothing slips.",
+    g4h: "See who has done their part", g4p: "The bars at the bottom fill up as each person finishes. Sign in with Google to keep all your boards on every device.",
+    skip: "Skip", next: "Next", gotIt: "Got it",
+    unassigned: "Unassigned", taskAdded: "Task added", markedDone: "Nice, marked as done", movedDoing: "Moved to Doing", movedTodo: "Moved to To do",
+    colStart: "Start", colMarkDone: "Mark done", colReopen: "Reopen", changeOwner: "Change owner", moreOptions: "More options",
+    remindWA: "Remind on WhatsApp", moveBack: "Move back to To do", deleteTaskBtn: "Delete task", overduePrefix: "Overdue",
+    taskDeleted: "Task deleted", deleteTask: "Delete this task?", dueUpdated: "Due date updated", ownerUpdated: "Owner updated",
+    noTasksYet: "No tasks yet", tasksDone: "tasks done", emptyTodo: "Nothing waiting. Add a task above.", emptyDoing: "Tap Start on a task when you begin it.", emptyDone: "Finished tasks land here.",
+    daysLeft: "days left", dayLeft: "day left", daysLate: "days late", daysToSubmit: "days to submit", dayToSubmit: "day to submit",
+    dueTodayLbl: "due today", noBoards: "No boards yet. Create one, or open an invite link from your group chat.", copyThisLink: "Copy this link:",
+    boardNotFound: "Group not found.", loadError: "Could not load the board. Check your connection and refresh.",
+    boardSaved: "Board updated", boardSaveErr: "Could not save: ", saveErr: "Could not save that change. Try again.", moveErr: "Could not move that task. Try again.", delErr: "Could not delete that task. Try again.",
+    tasksReassigned: "Tasks reassigned", splitAdded: "tasks added and shared out",
+    digestGreet: "Eh guys, update for", digestOverdue: "Overdue", digestDueToday: "Due today", digestDueTomorrow: "Due tomorrow",
+    digestWorking: "Working on it now", digestProgress: "Progress", digestDone: "done", digestKeep: "keep it up",
+    digestCopied: "Digest copied to clipboard", digestAsk: "Ask the AI to share the tasks fairly…",
+    aiShared: "AI shared out the tasks. Change any owner below, then save.",
+    aiFallback: "AI could not re-split — shared out evenly instead. Change any task below if you like.",
+    whichYou: "Which one is you?", pickHint: "Pick your name to see only your tasks.", showing: "Showing: ",
+    myTasksCopied: "Summary copied to clipboard", myTasksTitle: "Contribution summary",
+    reminderMsg: "Eh {who}, quick check for {group} 🙏", reminderCan: "Can update on the board once done?",
+    needName: "Give the board a name and at least one member.", saving: "Saving…",
+    removedAskAI: "will be removed from the board.", unfinished: "unfinished task(s) still belong to them.",
+    okAISplit: "OK = share their tasks with the others using AI", cancelUnassign: "Cancel = remove and leave tasks unassigned",
+    overdueTasks: "overdue", dueToday: "due today", dueTomorrow: "due tomorrow", taskS: "task", tasks: "tasks",
+    noMembers: "No members.", noFinished: "No finished tasks yet.",
+    aiStatusNo: "No tasks found. Try pasting the text instead.", aiStatusShared: "tasks, shared between", membersWord: "members. Change anything, then add.",
+    aiNeedFile: "Upload the assignment file or paste the text first.", aiReading: "Reading the assignment and splitting the work…",
+    readingFile: "Reading", aiNoText: "Couldn't find text in this file. If it's a scanned PDF, paste the text instead.",
+    aiWords: "words read · tap Read and split", aiError: "The AI couldn't read that. Try again in a moment.",
+    boardSetupDone: "Board is all set up 🎉", inviteCopied: "Invite link copied. Paste it in your group chat.",
+  },
+  bm: {
+    guide: "Panduan", signIn: "Log masuk dengan Google", signOut: "Log keluar",
+    heroTitle: "Berhenti kejar kumpulan anda di WhatsApp.", heroText: "Satu papan kongsi untuk seluruh tugasan. Bahagikan kerja, lihat siapa dah siap, dan hantar peringatan bila ada yang senyap.",
+    ctaCreate: "Cipta papan", ctaBoards: "Buka papan saya",
+    step1b: "Buat papan", step1s: "Namakan tugasan, masukkan tarikh akhir dan ahli kumpulan anda.",
+    step2b: "Kongsi satu pautan", step2s: "Tampal dalam grup chat. Tak perlu pasang apa-apa.",
+    step3b: "Tandakan bahagian anda", step3s: "Semua nampak kemajuan secara langsung, dan siapa lagi berhutang kerja.",
+    myBoards: "Papan saya", signInHint: "Log masuk untuk simpan papan anda di semua peranti.",
+    newBoard: "Papan baharu", labelName: "Nama tugasan", labelSubject: "Kod subjek", labelDue: "Tarikh akhir",
+    labelMembers: "Ahli kumpulan", onePerLine: "satu nama setiap baris", createBoard: "Cipta papan",
+    phName: "cth. Laporan IoT Rumah Pintar", addTaskPh: "Tambah tugasan, cth. Tulis Pengenalan Bahagian A",
+    editBoard: "Edit papan", taskTitle: "Tajuk tugasan", whoDoing: "Siapa buat",
+    copyInvite: "Salin pautan jemputan", myTasks: "Tugasan saya", dailyUpdate: "Kemas kini harian", splitFile: "Bahagikan fail tugasan",
+    setupHead: "Mulakan kumpulan anda", hide: "Sembunyi",
+    setup1b: "Tambah tugasan", setup1s: "Taip setiap bahagian tugasan dalam bar bawah dan pilih siapa buat.",
+    setup2b: "Hantar pautan jemputan", setup2s: "Salin pautan dan tampal dalam grup WhatsApp anda.",
+    setup3b: "Mulakan tugasan pertama", setup3s: "Tekan Mula pada bahagian anda supaya kumpulan nampak kerja bergerak.",
+    add: "Tambah", colTodo: "Belum mula", colDoing: "Sedang buat", colDone: "Siap",
+    whoDone: "Siapa dah siapkan bahagian", contribSummary: "Ringkasan sumbangan",
+    alertAria: "Tatal ke tugasan pertama yang perlu perhatian",
+    digestTitle: "Kemas kini harian untuk kumpulan", digestHint: "Salin ini dan hantar ke grup chat supaya semua tahu status terkini.",
+    copy: "Salin", openWA: "Buka WhatsApp", close: "Tutup",
+    contribTitle: "Ringkasan sumbangan", contribHint: "Untuk laporan penilaian rakan. Salin dan tampal dalam penghantaran anda.", copyText: "Salin sebagai teks",
+    renameKeeps: "menukar nama kekal tugasan mereka", editHint: "Buang nama dan simpan: tugasan mereka jadi tanpa pemilik. Nama baharu menyertai papan.",
+    cancel: "Batal", saveChanges: "Simpan perubahan",
+    reSplitTitle: "Agih tugasan mereka kepada yang lain dengan AI", unassignInstead: "Biarkan tanpa pemilik", saveAssign: "Simpan agihan",
+    aiTitle: "Bahagikan tugasan ini untuk kami",
+    aiHint: "Muat naik soalan tugasan (PDF atau Word) dan GroupKaki akan bacanya, pecahkan menjadi tugasan dan agihkan secara adil antara ahli. Anda boleh semak semuanya sebelum tambah.",
+    dropTitle: "Pilih fail tugasan", dropSub: "PDF, Word (.docx) atau teks · atau seret ke sini",
+    pasteAlt: "Atau tampal teks sahaja", pastePh: "Tampal soalan, atau perbincangan WhatsApp kumpulan anda…",
+    readSplit: "Baca dan bahagikan", addThese: "Tambah tugasan ini",
+    g1h: "Satu papan untuk kumpulan anda", g1p: "Semua tugasan ada di sini: siapa buat, bila sempat, dan dah siap atau belum. Sesiapa ada pautan boleh lihat dan kemas kini.",
+    g2h: "Gerakkan tugasan sendiri", g2p: "Cari tugasan dengan nama anda. Tekan Mula bila mula dan Tanda siap bila habis. Tekan nama untuk tukar pemilik tugasan.",
+    g3h: "Lagi pilihan di •••", g3p: "Tukar tarikh akhir, hantar peringatan di WhatsApp, atau padam tugasan. Tugasan lewat bertukar merah supaya tak ada yang terlepas.",
+    g4h: "Lihat siapa dah siap bahagian", g4p: "Bar di bawah mengisi apabila setiap orang habis. Log masuk dengan Google untuk simpan semua papan di setiap peranti.",
+    skip: "Langkau", next: "Seterusnya", gotIt: "Faham",
+    unassigned: "Tanpa pemilik", taskAdded: "Tugasan ditambah", markedDone: "Bagus, dah ditanda siap", movedDoing: "Dipindah ke Sedang buat", movedTodo: "Dipindah ke Belum mula",
+    colStart: "Mula", colMarkDone: "Tanda siap", colReopen: "Buka semula", changeOwner: "Tukar pemilik", moreOptions: "Lagi pilihan",
+    remindWA: "Ingatkan di WhatsApp", moveBack: "Pindah balik ke Belum mula", deleteTaskBtn: "Padam tugasan", overduePrefix: "Lewat",
+    taskDeleted: "Tugasan dipadam", deleteTask: "Padam tugasan ini?", dueUpdated: "Tarikh akhir dikemas kini", ownerUpdated: "Pemilik dikemas kini",
+    noTasksYet: "Belum ada tugasan", tasksDone: "tugasan siap", emptyTodo: "Tiada yang menunggu. Tambah tugasan di atas.", emptyDoing: "Tekan Mula bila anda mula buat tugasan.", emptyDone: "Tugasan siap berada di sini.",
+    daysLeft: "hari lagi", dayLeft: "hari lagi", daysLate: "hari lewat", daysToSubmit: "hari untuk hantar", dayToSubmit: "hari untuk hantar",
+    dueTodayLbl: "hantar hari ini", noBoards: "Belum ada papan. Cipta satu, atau buka pautan jemputan dari grup chat anda.", copyThisLink: "Salin pautan ini:",
+    boardNotFound: "Kumpulan tidak dijumpai.", loadError: "Tidak dapat muat papan. Semak sambungan anda dan muat semula.",
+    boardSaved: "Papan dikemas kini", boardSaveErr: "Tidak dapat simpan: ", saveErr: "Tidak dapat simpan perubahan itu. Cuba lagi.", moveErr: "Tidak dapat pindahkan tugasan itu. Cuba lagi.", delErr: "Tidak dapat padam tugasan itu. Cuba lagi.",
+    tasksReassigned: "Tugasan diagih semula", splitAdded: "tugasan ditambah dan diagihkan",
+    digestGreet: "Eh korang, kemas kini untuk", digestOverdue: "Lewat", digestDueToday: "Hantar hari ini", digestDueTomorrow: "Hantar esok",
+    digestWorking: "Sedang dikerjakan sekarang", digestProgress: "Kemajuan", digestDone: "siap", digestKeep: "teruskan usaha",
+    digestCopied: "Ringkasan disalin ke papan klip", digestAsk: "Meminta AI agihkan tugasan secara adil…",
+    aiShared: "AI dah agihkan tugasan. Tukar mana-mana pemilik di bawah, kemudian simpan.",
+    aiFallback: "AI tak dapat agih semula — diagihkan sama rata. Tukar mana-mana tugasan di bawah jika mahu.",
+    whichYou: "Yang mana satu anda?", pickHint: "Pilih nama anda untuk lihat tugasan anda sahaja.", showing: "Paparan: ",
+    myTasksCopied: "Ringkasan disalin ke papan klip", myTasksTitle: "Ringkasan sumbangan",
+    reminderMsg: "Eh {who}, semakan cepat untuk {group} 🙏", reminderCan: "Boleh kemas kini di papan bila dah siap?",
+    needName: "Beri papan ini nama dan sekurang-kurangnya satu ahli.", saving: "Menyimpan…",
+    removedAskAI: "akan dibuang dari papan.", unfinished: "tugasan belum siap masih milik mereka.",
+    okAISplit: "OK = agih tugasan mereka kepada yang lain dengan AI", cancelUnassign: "Batal = buang dan biarkan tugasan tanpa pemilik",
+    overdueTasks: "lewat", dueToday: "hantar hari ini", dueTomorrow: "hantar esok", taskS: "tugasan", tasks: "tugasan",
+    noMembers: "Tiada ahli.", noFinished: "Belum ada tugasan yang siap.",
+    aiStatusNo: "Tiada tugasan dijumpai. Cuba tampal teksnya.", aiStatusShared: "tugasan, diagihkan antara", membersWord: "ahli. Tukar apa-apa, kemudian tambah.",
+    aiNeedFile: "Muat naik fail tugasan atau tampal teksnya dahulu.", aiReading: "Membaca tugasan dan membahagikan kerja…",
+    readingFile: "Membaca", aiNoText: "Tak jumpa teks dalam fail ini. Jika PDF imbasan, tampal teksnya sahaja.",
+    aiWords: "patah kata dibaca · tekan Baca dan bahagikan", aiError: "AI tak dapat baca. Cuba lagi sebentar.",
+    boardSetupDone: "Papan dah sedia sepenuhnya 🎉", inviteCopied: "Pautan jemputan disalin. Tampal dalam grup chat anda.",
+  },
+};
+let lang = lsGet("gk_lang") === "bm" ? "bm" : "en";
+const t = (k) => STR[lang][k] ?? STR.en[k] ?? k;
+function applyLang() {
+  document.documentElement.lang = lang === "bm" ? "ms" : "en";
+  document.querySelectorAll("[data-i18n]").forEach((el) => { const v = STR[lang][el.dataset.i18n]; if (v !== undefined) el.textContent = v; });
+  document.querySelectorAll("[data-i18n-ph]").forEach((el) => { const v = STR[lang][el.dataset.i18nPh]; if (v !== undefined) el.placeholder = v; });
+  document.querySelectorAll("[data-i18n-aria]").forEach((el) => { const v = STR[lang][el.dataset.i18nAria]; if (v !== undefined) el.setAttribute("aria-label", v); });
+  const btn = $("#langBtn"); if (btn) btn.textContent = lang === "bm" ? "EN" : "BM";
+  $("#gNext").textContent = gIdx === document.querySelectorAll(".gSlide").length - 1 ? t("gotIt") : t("next");
+}
+function setLang(l) {
+  lang = l; lsSet("gk_lang", l); applyLang();
+  if (groupId) { render(); renderAiPreview(); updateMyTasksBtn(); }
+  else showMyBoards();
+}
 
 // ---------- My boards (saved to your Google account, or this device if signed out) ----------
 const KEY = "gk_boards";
@@ -55,13 +206,13 @@ async function showMyBoards() {
   $("#signInHint").classList.toggle("hidden", !!user);
   $("#boardList").innerHTML = list.length ? list.map((b) => {
     const d = b.due ? daysUntil(b.due) : null;
-    const when = d === null ? "" : d < 0 ? `${-d} days late` : d === 0 ? "due today" : `${d} days left`;
+    const when = d === null ? "" : d < 0 ? `${-d} ${t("daysLate")}` : d === 0 ? t("dueTodayLbl") : `${d} ${d === 1 ? t("dayLeft") : t("daysLeft")}`;
     return `<div class="boardItem">
       <a href="?g=${encodeURIComponent(b.id)}"><span class="bIcon ${colorOf(b.id)}">${esc((b.subject || b.name || "?").slice(0, 2).toUpperCase())}</span><span class="bText"><b>${esc(b.name)}</b><small>${esc(b.subject)}</small></span></a>
       <span class="when ${d !== null && d < 3 ? "urgent" : ""}">${when}</span>
       <button class="ghost forget" data-forget="${esc(b.id)}" title="Remove from my list" aria-label="Remove from my list">✕</button>
     </div>`;
-  }).join("") : `<div class="empty">No boards yet. Create one, or open an invite link from your group chat.</div>`;
+  }).join("") : `<div class="empty">${t("noBoards")}</div>`;
 }
 
 // ---------- Google sign-in ----------
@@ -112,10 +263,10 @@ async function loadBoard() {
       getDocs(query(col(groupId, "members"), orderBy("order"))),
     ]);
   } catch (e) {
-    $("#boardView").innerHTML = "<p class='card'>Could not load the board. Check your connection and refresh.</p>";
+    $("#boardView").innerHTML = `<p class='card'>${t("loadError")}</p>`;
     return;
   }
-  if (!gs.exists()) { $("#boardView").innerHTML = "<p class='card'>Group not found.</p>"; return; }
+  if (!gs.exists()) { $("#boardView").innerHTML = `<p class='card'>${t("boardNotFound")}</p>`; return; }
   const g = gs.data();
   members = ms.docs.map((d) => ({ id: d.id, ...d.data() }));
 
@@ -123,7 +274,7 @@ async function loadBoard() {
   $("#gSubject").textContent = g.subject || "";
   const d = daysUntil(g.due_date);
   $("#gDays").textContent = d >= 0 ? d : -d;
-  $("#gDaysLabel").textContent = d < 0 ? "days late" : d === 1 ? "day to submit" : "days to submit";
+  $("#gDaysLabel").textContent = d < 0 ? t("daysLate") : d === 1 ? t("dayToSubmit") : t("daysToSubmit");
   $(".countdown").classList.toggle("late", d < 3);
   $("#avatars").innerHTML = members.map(avatar).join("");
   $("#ownerSelect").innerHTML = `<option value="">Unassigned</option>` +
@@ -142,79 +293,84 @@ async function loadBoard() {
 
 function render() {
   const mem = (id) => members.find((x) => x.id === id);
-  const mine = myOwner ? tasks.filter((t) => t.owner_id === myOwner) : tasks;
+  const mine = myOwner ? tasks.filter((x) => x.owner_id === myOwner) : tasks;
   document.querySelectorAll(".col").forEach((col) => {
     const st = col.dataset.status;
-    const list = mine.filter((t) => t.status === st);
+    const list = mine.filter((x) => x.status === st);
     col.querySelector(".count").textContent = list.length;
-    col.querySelector(".list").innerHTML = list.map((t) => {
-      const d = t.deadline ? daysUntil(t.deadline) : null;
+    col.querySelector(".list").innerHTML = list.map((task) => {
+      const d = task.deadline ? daysUntil(task.deadline) : null;
       const late = d !== null && d < 0 && st !== "done";
       const soon = d !== null && d >= 0 && d <= 1 && st !== "done";
-      const due = t.deadline ? `<span class="due ${late ? "late" : soon ? "soon" : ""}">${late ? "Overdue · " : ""}${fmtDate(t.deadline)}</span>` : "";
-      const main = st === "todo" ? `<button class="go" data-id="${t.id}" data-to="doing">Start</button>`
-        : st === "doing" ? `<button class="go ok" data-id="${t.id}" data-to="done">Mark done</button>`
-        : `<button class="go ghost" data-id="${t.id}" data-to="doing">Reopen</button>`;
-      const m = mem(t.owner_id);
-      return `<article class="task ${late ? "overdue" : ""}" data-id="${t.id}">
-        <p>${esc(t.title)}</p>
+      const due = task.deadline ? `<span class="due ${late ? "late" : soon ? "soon" : ""}">${late ? t("overduePrefix") + " · " : ""}${fmtDate(task.deadline)}</span>` : "";
+      const main = st === "todo" ? `<button class="go" data-id="${task.id}" data-to="doing">${t("colStart")}</button>`
+        : st === "doing" ? `<button class="go ok" data-id="${task.id}" data-to="done">${t("colMarkDone")}</button>`
+        : `<button class="go ghost" data-id="${task.id}" data-to="doing">${t("colReopen")}</button>`;
+      const m = mem(task.owner_id);
+      return `<article class="task ${late ? "overdue" : ""}" data-id="${task.id}">
+        <p>${esc(task.title)}</p>
         <div class="tRow">
-          <label class="owner">${avatar(m)}<span>${esc(m ? m.name : "Unassigned")}</span>
-            <select class="edit" data-field="owner_id" data-id="${t.id}" aria-label="Change owner">
-              <option value="">Unassigned</option>
-              ${members.map((x) => `<option value="${x.id}" ${x.id === t.owner_id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}
+          <label class="owner">${avatar(m)}<span>${esc(m ? m.name : t("unassigned"))}</span>
+            <select class="edit" data-field="owner_id" data-id="${task.id}" aria-label="${t("changeOwner")}">
+              <option value="">${t("unassigned")}</option>
+              ${members.map((x) => `<option value="${x.id}" ${x.id === task.owner_id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}
             </select></label>
           ${due}
         </div>
         <div class="tActions">
           ${main}
-          <details class="more"><summary aria-label="More options">•••</summary>
+          <details class="more"><summary aria-label="${t("moreOptions")}">•••</summary>
             <div class="menu">
-              <label>Due date<input class="edit" type="date" data-field="deadline" data-id="${t.id}" value="${esc(t.deadline || "")}" /></label>
-              ${st !== "done" && t.owner_id ? `<button class="ghost" data-remind="${t.id}">Remind on WhatsApp</button>` : ""}
-              ${st === "doing" ? `<button class="ghost" data-id="${t.id}" data-to="todo">Move back to To do</button>` : ""}
-              <button class="ghost danger" data-del="${t.id}">Delete task</button>
+              <label>${t("labelDue")}<input class="edit" type="date" data-field="deadline" data-id="${task.id}" value="${esc(task.deadline || "")}" /></label>
+              ${st !== "done" && task.owner_id ? `<button class="ghost" data-remind="${task.id}">${t("remindWA")}</button>` : ""}
+              ${st === "doing" ? `<button class="ghost" data-id="${task.id}" data-to="todo">${t("moveBack")}</button>` : ""}
+              <button class="ghost danger" data-del="${task.id}">${t("deleteTaskBtn")}</button>
             </div>
           </details>
         </div>
       </article>`;
-    }).join("") || `<div class="empty">${st === "todo" ? "Nothing waiting. Add a task above." : st === "doing" ? "Tap Start on a task when you begin it." : "Finished tasks land here."}</div>`;
+    }).join("") || `<div class="empty">${st === "todo" ? t("emptyTodo") : st === "doing" ? t("emptyDoing") : t("emptyDone")}</div>`;
   });
 
-  const doneN = mine.filter((t) => t.status === "done").length;
+  const doneN = mine.filter((x) => x.status === "done").length;
   const pct = mine.length ? Math.round((doneN / mine.length) * 100) : 0;
   $("#progFill").style.width = pct + "%";
-  $("#progText").textContent = mine.length ? `${doneN} of ${mine.length} tasks done` : "No tasks yet";
+  $("#progText").textContent = mine.length ? `${doneN}/${mine.length} ${t("tasksDone")}` : t("noTasksYet");
 
-  // Deadline alert bar: overdue / due soon, not-done tasks only
-  const notDone = mine.filter((t) => t.status !== "done" && t.deadline);
-  const overdue = notDone.filter((t) => daysUntil(t.deadline) < 0);
-  const dueToday = notDone.filter((t) => daysUntil(t.deadline) === 0);
-  const dueSoon = notDone.filter((t) => daysUntil(t.deadline) === 1);
-  const bar = $("#alertBar");
-  const parts = [];
-  if (overdue.length) parts.push(`${overdue.length} task${overdue.length > 1 ? "s" : ""} overdue`);
-  if (dueToday.length) parts.push(`${dueToday.length} due today`);
-  if (dueSoon.length) parts.push(`${dueSoon.length} due tomorrow`);
-  if (parts.length) {
-    bar.textContent = parts.join(" · ");
-    bar.className = "alertBar " + (overdue.length ? "red" : "yellow");
-    bar.dataset.first = (overdue[0] || dueToday[0] || dueSoon[0]).id;
-  } else { bar.className = "alertBar hidden"; delete bar.dataset.first; }
+  updateAlertBar();
 
   $("#contrib").innerHTML = members.map((m) => {
-    const mine = tasks.filter((t) => t.owner_id === m.id);
-    const done = mine.filter((t) => t.status === "done").length;
+    const mine = tasks.filter((x) => x.owner_id === m.id);
+    const done = mine.filter((x) => x.status === "done").length;
     const p = mine.length ? Math.round((done / mine.length) * 100) : 0;
     return `<div class="bar">${avatar(m)}<span class="bn">${esc(m.name)}</span><div class="track"><div class="fill" style="width:${p}%"></div></div><span class="bc">${done}/${mine.length}</span></div>`;
   }).join("");
 }
 
+// Deadline alert bar: overdue / due soon, not-done tasks only
+function updateAlertBar() {
+  const mine = myOwner ? tasks.filter((x) => x.owner_id === myOwner) : tasks;
+  const notDone = mine.filter((x) => x.status !== "done" && x.deadline);
+  const overdue = notDone.filter((x) => daysUntil(x.deadline) < 0);
+  const dueToday = notDone.filter((x) => daysUntil(x.deadline) === 0);
+  const dueSoon = notDone.filter((x) => daysUntil(x.deadline) === 1);
+  const bar = $("#alertBar");
+  const parts = [];
+  if (overdue.length) parts.push(`${overdue.length} ${t("taskS")}${overdue.length > 1 && lang === "en" ? "s" : ""} ${t("overdueTasks")}`);
+  if (dueToday.length) parts.push(`${dueToday.length} ${t("dueToday")}`);
+  if (dueSoon.length) parts.push(`${dueSoon.length} ${t("dueTomorrow")}`);
+  if (parts.length) {
+    bar.textContent = parts.join(" · ");
+    bar.className = "alertBar " + (overdue.length ? "red" : "yellow");
+    bar.dataset.first = (overdue[0] || dueToday[0] || dueSoon[0]).id;
+  } else { bar.className = "alertBar hidden"; delete bar.dataset.first; }
+}
+
 async function addTask(e) {
   e.preventDefault();
   const f = new FormData(e.target);
-  const t = { title: f.get("title"), owner_id: f.get("owner_id") || null, deadline: f.get("deadline") || null, status: "todo", created_at: now() };
-  try { await addDoc(col(groupId, "tasks"), t); e.target.reset(); toast("Task added"); }
+  const row = { title: f.get("title"), owner_id: f.get("owner_id") || null, deadline: f.get("deadline") || null, status: "todo", created_at: now() };
+  try { await addDoc(col(groupId, "tasks"), row); e.target.reset(); toast(t("taskAdded")); }
   catch (err) { alert(err.message); }
 }
 
@@ -223,14 +379,14 @@ async function onBoardClick(e) {
   if (b.dataset.to) {
     try {
       await updateDoc(doc(col(groupId, "tasks"), b.dataset.id), { status: b.dataset.to });
-      toast(b.dataset.to === "done" ? "Nice, marked as done" : b.dataset.to === "doing" ? "Moved to Doing" : "Moved to To do");
-    } catch (err) { toast("Could not move that task. Try again."); }
+      toast(b.dataset.to === "done" ? t("markedDone") : b.dataset.to === "doing" ? t("movedDoing") : t("movedTodo"));
+    } catch (err) { toast(t("moveErr")); }
   } else if (b.dataset.del) {
-    if (!confirm("Delete this task?")) return;
-    try { await deleteDoc(doc(col(groupId, "tasks"), b.dataset.del)); toast("Task deleted"); }
-    catch (err) { toast("Could not delete that task. Try again."); }
+    if (!confirm(t("deleteTask"))) return;
+    try { await deleteDoc(doc(col(groupId, "tasks"), b.dataset.del)); toast(t("taskDeleted")); }
+    catch (err) { toast(t("delErr")); }
   } else if (b.dataset.remind) {
-    remind(tasks.find((t) => t.id === b.dataset.remind));
+    remind(tasks.find((x) => x.id === b.dataset.remind));
   }
 }
 
@@ -239,19 +395,19 @@ async function onBoardChange(e) {
   const el = e.target.closest(".edit"); if (!el) return;
   try {
     await updateDoc(doc(col(groupId, "tasks"), el.dataset.id), { [el.dataset.field]: el.value || null });
-    toast(el.dataset.field === "deadline" ? "Due date updated" : "Owner updated");
-  } catch (err) { toast("Could not save that change. Try again."); }
+    toast(el.dataset.field === "deadline" ? t("dueUpdated") : t("ownerUpdated"));
+  } catch (err) { toast(t("saveErr")); }
 }
 
 // ---------- WhatsApp reminder ----------
 function remind(t) {
-  const who = members.find((m) => m.id === t.owner_id)?.name || "guys";
+  const who = members.find((m) => m.id === t.owner_id)?.name || (lang === "bm" ? "korang" : "guys");
   const d = t.deadline ? daysUntil(t.deadline) : null;
-  const when = d === null ? "" : d < 0 ? ` (dah lewat ${-d} hari 😬)` : d === 0 ? " (due today!)" : d === 1 ? " (due tomorrow ah)" : ` (due in ${d} days)`;
+  const when = d === null ? "" : d < 0 ? ` (dah lewat ${-d} hari 😬)` : d === 0 ? (lang === "bm" ? " (hantar hari ini!)" : " (due today!)") : d === 1 ? (lang === "bm" ? " (hantar esok!)" : " (due tomorrow ah)") : ` (${lang === "bm" ? d + " hari lagi" : "due in " + d + " days"})`;
   const lines = [
-    `Eh ${who}, quick check for ${groupName} 🙏`,
+    (lang === "bm" ? `Eh ${who}, semakan cepat untuk ${groupName} 🙏` : `Eh ${who}, quick check for ${groupName} 🙏`),
     `"${t.title}"${when}`,
-    `Can update on the board once done? ${location.href}`,
+    `${lang === "bm" ? "Boleh kemas kini di papan bila dah siap?" : "Can update on the board once done?"} ${location.href}`,
   ];
   window.open("https://wa.me/?text=" + encodeURIComponent(lines.join("\n")), "_blank");
 }
@@ -282,69 +438,67 @@ async function readFile(file) {
 async function onFilePicked(file) {
   if (!file) return;
   const drop = $("#drop");
-  $("#dropTitle").textContent = "Reading " + file.name + "…";
+  $("#dropTitle").textContent = t("readingFile") + " " + file.name + "…";
   try {
     aiFileText = (await readFile(file)).replace(/\s+\n/g, "\n").trim();
-    if (aiFileText.length < 40) throw new Error("Couldn't find text in this file. If it's a scanned PDF, paste the text instead.");
+    if (aiFileText.length < 40) throw new Error(t("aiNoText"));
     drop.classList.add("has");
     $("#dropTitle").textContent = file.name;
-    $("#dropSub").textContent = `${aiFileText.split(/\s+/).length} words read · tap Read and split`;
+    $("#dropSub").textContent = `${aiFileText.split(/\s+/).length} ${t("aiWords")}`;
   } catch (err) {
     aiFileText = ""; drop.classList.remove("has");
-    $("#dropTitle").textContent = "Choose the assignment file";
+    $("#dropTitle").textContent = t("dropTitle");
     $("#dropSub").textContent = err.message;
   }
 }
 
 async function aiGenerate() {
   const text = (aiFileText || $("#aiText").value).trim();
-  if (!text) { $("#aiStatus").textContent = "Upload the assignment file or paste the text first."; return; }
-  $("#aiStatus").textContent = "Reading the assignment and splitting the work…"; $("#aiAdd").classList.add("hidden"); $("#aiGo").disabled = true;
+  if (!text) { $("#aiStatus").textContent = t("aiNeedFile"); return; }
+  $("#aiStatus").textContent = t("aiReading"); $("#aiAdd").classList.add("hidden"); $("#aiGo").disabled = true;
   try {
     const r = await fetch("/api/breakdown", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text: text.slice(0, 24000), members: members.map((m) => m.name), dueDate: groupMeta.due || null, today: new Date().toISOString().slice(0, 10) }),
     });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || "The AI couldn't read that. Try again in a moment.");
-    aiTasks = (j.tasks || []).map((t) => ({ ...t, owner_id: byName(t.owner) }));
+    if (!r.ok) throw new Error(j.error || t("aiError"));
+    aiTasks = (j.tasks || []).map((task) => ({ ...task, owner_id: byName(task.owner) }));
     renderAiPreview();
-    $("#aiStatus").textContent = aiTasks.length ? `${aiTasks.length} tasks, shared between ${members.length} members. Change anything, then add.` : "No tasks found. Try pasting the text instead.";
+    $("#aiStatus").textContent = aiTasks.length ? `${aiTasks.length} ${t("aiStatusShared")} ${members.length} ${t("membersWord")}` : t("aiStatusNo");
     $("#aiAdd").classList.toggle("hidden", !aiTasks.length);
   } catch (err) { $("#aiStatus").textContent = err.message; }
   finally { $("#aiGo").disabled = false; }
 }
 const byName = (n) => members.find((m) => m.name.toLowerCase() === String(n || "").trim().toLowerCase())?.id || null;
 function renderAiPreview() {
-  $("#aiPreview").innerHTML = aiTasks.map((t, i) => `<div class="aiTask">
-      <input type="text" data-ai="${i}" data-k="title" value="${esc(t.title)}" aria-label="Task" />
-      <select data-ai="${i}" data-k="owner_id" aria-label="Owner"><option value="">Unassigned</option>${members.map((m) => `<option value="${m.id}" ${m.id === t.owner_id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select>
-      <input type="date" data-ai="${i}" data-k="deadline" value="${esc(t.deadline || "")}" aria-label="Due date" />
+  $("#aiPreview").innerHTML = aiTasks.map((task, i) => `<div class="aiTask">
+      <input type="text" data-ai="${i}" data-k="title" value="${esc(task.title)}" aria-label="${t("taskTitle")}" />
+      <select data-ai="${i}" data-k="owner_id" aria-label="${t("whoDoing")}"><option value="">${t("unassigned")}</option>${members.map((m) => `<option value="${m.id}" ${m.id === task.owner_id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select>
+      <input type="date" data-ai="${i}" data-k="deadline" value="${esc(task.deadline || "")}" aria-label="${t("labelDue")}" />
     </div>`).join("");
 }
 const validDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || "")) ? d : null;
 async function aiAdd() {
   const b = writeBatch(fdb);
-  aiTasks.forEach((t, i) => {
-    const row = { title: t.title, owner_id: t.owner_id || null, deadline: validDate(t.deadline), status: "todo", created_at: new Date(Date.now() + i).toISOString() };
+  aiTasks.forEach((task, i) => {
+    const row = { title: task.title, owner_id: task.owner_id || null, deadline: validDate(task.deadline), status: "todo", created_at: new Date(Date.now() + i).toISOString() };
     b.set(doc(col(groupId, "tasks")), row);
   });
   try { await b.commit(); } catch (err) { return alert(err.message); }
-  $("#aiDialog").close(); toast(`${aiTasks.length} tasks added and shared out`);
+  $("#aiDialog").close(); toast(`${aiTasks.length} ${t("splitAdded")}`);
   aiTasks = []; aiFileText = ""; $("#aiText").value = ""; $("#aiPreview").innerHTML = ""; $("#aiStatus").textContent = "";
-  $("#drop").classList.remove("has"); $("#dropTitle").textContent = "Choose the assignment file"; $("#dropSub").textContent = "PDF, Word (.docx) or text · or drag it here";
+  $("#drop").classList.remove("has"); $("#dropTitle").textContent = t("dropTitle"); $("#dropSub").textContent = t("dropSub");
 }
 
 // ---------- Guide & setup checklist ----------
-const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
-const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 let gIdx = 0;
 function showSlide(i) {
   const slides = document.querySelectorAll(".gSlide");
   gIdx = Math.max(0, Math.min(i, slides.length - 1));
   slides.forEach((s, n) => s.classList.toggle("on", n === gIdx));
   document.querySelectorAll(".gPips i").forEach((p, n) => p.classList.toggle("on", n === gIdx));
-  $("#gNext").textContent = gIdx === slides.length - 1 ? "Got it" : "Next";
+  $("#gNext").textContent = gIdx === slides.length - 1 ? t("gotIt") : t("next");
 }
 function openGuide() { showSlide(0); $("#guide").showModal(); }
 function closeGuide() { $("#guide").close(); lsSet("gk_guide_seen", "1"); }
@@ -356,15 +510,15 @@ $("#guide").addEventListener("close", () => lsSet("gk_guide_seen", "1"));
 const setupKey = () => "gk_setup_" + groupId;
 function updateSetup() {
   if (!groupId || lsGet(setupKey()) !== "show") return $("#setupList").classList.add("hidden");
-  const s = { tasks: tasks.length > 0, share: lsGet(setupKey() + "_shared") === "1", start: tasks.some((t) => t.status !== "todo") };
+  const s = { tasks: tasks.length > 0, share: lsGet(setupKey() + "_shared") === "1", start: tasks.some((x) => x.status !== "todo") };
   document.querySelectorAll("#setupList li").forEach((li) => li.classList.toggle("done", !!s[li.dataset.step]));
-  if (s.tasks && s.share && s.start) { lsSet(setupKey(), "done"); toast("Board is all set up 🎉"); }
+  if (s.tasks && s.share && s.start) { lsSet(setupKey(), "done"); toast(t("boardSetupDone")); }
   $("#setupList").classList.toggle("hidden", lsGet(setupKey()) !== "show");
 }
 async function copyInvite() {
-  try { await navigator.clipboard.writeText(location.href); } catch { prompt("Copy this link:", location.href); }
+  try { await navigator.clipboard.writeText(location.href); } catch { prompt(t("copyThisLink"), location.href); }
   lsSet(setupKey() + "_shared", "1");
-  toast("Invite link copied. Paste it in your group chat.");
+  toast(t("inviteCopied"));
   updateSetup();
 }
 
@@ -372,7 +526,7 @@ async function copyInvite() {
 const meKey = () => "gk_me_" + groupId;
 function updateMyTasksBtn() {
   const m = members.find((x) => x.id === myOwner);
-  $("#myTasksBtn").textContent = m ? `Showing: ${m.name}` : "My tasks";
+  $("#myTasksBtn").textContent = m ? t("showing") + m.name : t("myTasks");
   $("#myTasksBtn").classList.toggle("on", !!m);
 }
 function applyMyOwner(id) {
@@ -385,65 +539,65 @@ let pickDialog = null;
 function pickMe() {
   if (!pickDialog) {
     pickDialog = document.createElement("dialog");
-    pickDialog.innerHTML = `<form method="dialog">
-      <h2>Which one is you?</h2>
-      <p class="hint">Pick your name to see only your tasks.</p>
-      <div class="pickList">${members.map((m) => `<button value="${m.id}" class="small ghost" ${m.id === myOwner ? "autofocus" : ""}>${esc(m.name)}</button>`).join("")}</div>
-      <menu><button value="cancel" class="ghost small">Cancel</button></menu>
-    </form>`;
     pickDialog.addEventListener("close", () => {
       const id = pickDialog.returnValue;
       if (id && id !== "cancel") applyMyOwner(id);
     });
     document.body.appendChild(pickDialog);
   }
+  pickDialog.innerHTML = `<form method="dialog">
+    <h2>${t("whichYou")}</h2>
+    <p class="hint">${t("pickHint")}</p>
+    <div class="pickList">${members.map((m) => `<button value="${m.id}" class="small ghost" ${m.id === myOwner ? "autofocus" : ""}>${esc(m.name)}</button>`).join("")}</div>
+    <menu><button value="cancel" class="ghost small">${t("cancel")}</button></menu>
+  </form>`;
   pickDialog.showModal();
 }
 function toggleMyTasks() { myOwner ? applyMyOwner(null) : pickMe(); }
 
 // ---------- WhatsApp daily digest ----------
 function buildDigest() {
-  const notDone = tasks.filter((t) => t.status !== "done");
-  const overdue = notDone.filter((t) => t.deadline && daysUntil(t.deadline) < 0);
-  const dueToday = notDone.filter((t) => t.deadline && daysUntil(t.deadline) === 0);
-  const dueSoon = notDone.filter((t) => t.deadline && daysUntil(t.deadline) === 1);
-  const doing = notDone.filter((t) => t.status === "doing");
+  const notDone = tasks.filter((x) => x.status !== "done");
+  const overdue = notDone.filter((x) => x.deadline && daysUntil(x.deadline) < 0);
+  const dueToday = notDone.filter((x) => x.deadline && daysUntil(x.deadline) === 0);
+  const dueSoon = notDone.filter((x) => x.deadline && daysUntil(x.deadline) === 1);
+  const doing = notDone.filter((x) => x.status === "doing");
   const doneN = tasks.length - notDone.length;
   const pct = tasks.length ? Math.round((doneN / tasks.length) * 100) : 0;
-  const lines = [`Eh guys, update for ${groupName} 👋`];
-  if (overdue.length) lines.push(`⚠️ Overdue: ${overdue.map(taskWho).join(", ")}`);
-  if (dueToday.length) lines.push(`🔥 Due today: ${dueToday.map(taskWho).join(", ")}`);
-  if (dueSoon.length) lines.push(`⏰ Due tomorrow: ${dueSoon.map(taskWho).join(", ")}`);
-  if (doing.length) lines.push(`Working on it now:`, ...doing.map((t) => `• ${remindee(t)} — ${t.title}`));
-  lines.push(`Progress: ${doneN}/${tasks.length} done (${pct}%) — keep it up 💪`);
+  const lines = [`${t("digestGreet")} ${groupName} 👋`];
+  if (overdue.length) lines.push(`⚠️ ${t("digestOverdue")}: ${overdue.map(taskWho).join(", ")}`);
+  if (dueToday.length) lines.push(`🔥 ${t("digestDueToday")}: ${dueToday.map(taskWho).join(", ")}`);
+  if (dueSoon.length) lines.push(`⏰ ${t("digestDueTomorrow")}: ${dueSoon.map(taskWho).join(", ")}`);
+  if (doing.length) lines.push(t("digestWorking"), ...doing.map((x) => `• ${remindee(x)} — ${x.title}`));
+  lines.push(`${t("digestProgress")}: ${doneN}/${tasks.length} ${t("digestDone")} (${pct}%) — ${t("digestKeep")} 💪`);
   return lines.join("\n");
 }
-const taskWho = (t) => `"${t.title}" (${remindee(t)})`;
-const remindee = (t) => members.find((m) => m.id === t.owner_id)?.name || "anyone";
+const taskWho = (x) => `"${x.title}" (${remindee(x)})`;
+const remindee = (x) => members.find((m) => m.id === x.owner_id)?.name || (lang === "bm" ? "sesiapa" : "anyone");
 function openDigest() {
   $("#digestBody").textContent = buildDigest();
   $("#digestDialog").showModal();
 }
 async function copyDigest() {
   const text = buildDigest();
-  try { await navigator.clipboard.writeText(text); toast("Digest copied to clipboard"); }
-  catch { prompt("Copy this digest:", text); }
+  try { await navigator.clipboard.writeText(text); toast(t("digestCopied")); }
+  catch { prompt(t("copyThisLink"), text); }
 }
 function waDigest() { window.open("https://wa.me/?text=" + encodeURIComponent(buildDigest()), "_blank"); }
 
 // ---------- Contribution summary (peer evaluation) ----------
 function contribRows() {
   return members.map((m) => {
-    const mine = tasks.filter((t) => t.owner_id === m.id);
-    const done = mine.filter((t) => t.status === "done");
+    const mine = tasks.filter((x) => x.owner_id === m.id);
+    const done = mine.filter((x) => x.status === "done");
     return { m, mine, done, pct: mine.length ? Math.round((done.length / mine.length) * 100) : 0 };
   });
 }
 function contribText(rows) {
-  const lines = [`Contribution summary — ${groupName}`, ""];
+  const lines = [`${t("contribTitle")} — ${groupName}`, ""];
   for (const { m, mine, done, pct } of rows) {
-    lines.push(`${m.name}: ${done.length}/${mine.length} tasks done (${pct}%)`);
-    done.forEach((t) => lines.push(`  - ${t.title}`));
+    lines.push(`${m.name}: ${done.length}/${mine.length} ${t("tasksDone")} (${pct}%)`);
+    done.forEach((x) => lines.push(`  - ${x.title}`));
     lines.push("");
   }
   return lines.join("\n").trim();
@@ -452,14 +606,14 @@ function openContrib() {
   const rows = contribRows();
   $("#contribSummary").innerHTML = rows.map(({ m, mine, done, pct }) => `<div class="csRow">
       <div class="csHead">${avatar(m)}<b>${esc(m.name)}</b><span class="bc">${done.length}/${mine.length} · ${pct}%</span></div>
-      ${done.length ? `<ul>${done.map((t) => `<li>${esc(t.title)}</li>`).join("")}</ul>` : `<p class="csNone">No finished tasks yet.</p>`}
-    </div>`).join("") || `<div class="empty">No members.</div>`;
+      ${done.length ? `<ul>${done.map((x) => `<li>${esc(x.title)}</li>`).join("")}</ul>` : `<p class="csNone">${t("noFinished")}</p>`}
+    </div>`).join("") || `<div class="empty">${t("noMembers")}</div>`;
   $("#contribDialog").showModal();
 }
 async function copyContrib() {
   const text = contribText(contribRows());
-  try { await navigator.clipboard.writeText(text); toast("Summary copied to clipboard"); }
-  catch { prompt("Copy this summary:", text); }
+  try { await navigator.clipboard.writeText(text); toast(t("myTasksCopied")); }
+  catch { prompt(t("copyThisLink"), text); }
   $("#contribDialog").close();
 }
 
@@ -478,22 +632,22 @@ async function saveBoardEdits() {
   const f = $("#editBoardForm");
   const name = f.name.value.trim();
   const names = f.members.value.split("\n").map((n) => n.trim()).filter(Boolean);
-  if (!name || !names.length) { $("#editBoardStatus").textContent = "Give the board a name and at least one member."; return; }
+  if (!name || !names.length) { $("#editBoardStatus").textContent = t("needName"); return; }
   const kept = {};
   for (const m of members) {
     const match = names.find((n) => n.toLowerCase() === m.name.toLowerCase());
     if (match !== undefined) kept[m.id] = match;
   }
   const removed = members.filter((m) => !(m.id in kept));
-  const orphans = tasks.filter((t) => t.owner_id && t.status !== "done" && removed.some((m) => m.id === t.owner_id));
+  const orphans = tasks.filter((x) => x.owner_id && x.status !== "done" && removed.some((m) => m.id === x.owner_id));
   let useAI = false;
   if (removed.length) {
-    const who = removed.length === 1 ? removed[0].name : removed.length + " members";
-    if (orphans.length) useAI = confirm(`${who} will be removed from the board.\n\n${orphans.length} unfinished task(s) still belong to them.\n\nOK = share their tasks with the others using AI\nCancel = remove and leave tasks unassigned`);
-    else if (!confirm(`${who} will be removed from the board. Continue?`)) return;
+    const who = removed.length === 1 ? removed[0].name : removed.length + " " + t("taskS");
+    if (orphans.length) useAI = confirm(`${who} — ${t("removedAskAI")}\n\n${orphans.length} ${t("unfinished")}\n\n${t("okAISplit")}\n${t("cancelUnassign")}`);
+    else if (!confirm(`${who} — ${t("removedAskAI")}`)) return;
   }
   $("#editBoardSave").disabled = true;
-  $("#editBoardStatus").textContent = "Saving…";
+  $("#editBoardStatus").textContent = t("saving");
   try {
     const keptNames = new Set(Object.values(kept).map((n) => n.toLowerCase()));
     const added = names.filter((n) => !keptNames.has(n.toLowerCase()) && !removed.some((m) => m.name.toLowerCase() === n.toLowerCase()));
@@ -506,41 +660,41 @@ async function saveBoardEdits() {
     orphans.forEach((t) => b.update(doc(col(groupId, "tasks"), t.id), { owner_id: null }));
     await b.commit();
     $("#editBoardDialog").close();
-    toast("Board updated");
+    toast(t("boardSaved"));
     if (useAI && orphans.length) await openReSplit(orphans, Object.values(kept), added);
     else location.reload(); // refresh members, avatars and owner lists from Firestore
-  } catch (err) { $("#editBoardStatus").textContent = "Could not save: " + err.message; $("#editBoardDialog").showModal(); }
+  } catch (err) { $("#editBoardStatus").textContent = t("boardSaveErr") + err.message; $("#editBoardDialog").showModal(); }
   finally { $("#editBoardSave").disabled = false; }
 }
 
 // ---------- AI re-split when a member leaves ----------
 let reSplitTasks = [], reSplitMembers = [];
 async function openReSplit(orphans, keptMembers, addedNames) {
-  reSplitTasks = orphans.map((t) => ({ ...t, newOwner: null }));
-  $("#reSplitStatus").textContent = "Asking the AI to share the tasks fairly…";
+  reSplitTasks = orphans.map((x) => ({ ...x, newOwner: null }));
+  $("#reSplitStatus").textContent = t("digestAsk");
   $("#reSplitSave").classList.add("hidden");
   $("#reSplitPreview").innerHTML = "";
   $("#reSplitDialog").showModal();
   // The board edits are already committed, so pull the fresh member list (renames + adds included)
   const fresh = await getDocs(query(col(groupId, "members"), orderBy("order"))).catch(() => null);
   reSplitMembers = fresh ? fresh.docs.map((d) => ({ id: d.id, ...d.data() })) : [...keptMembers, ...addedNames.map((n) => ({ id: null, name: n, order: 0 }))];
-  const leftIds = orphans.map((t) => t.owner_id);
-  const roster = reSplitMembers.map((m) => ({ name: m.name, count: tasks.filter((t) => t.owner_id === m.id && t.status !== "done" && !leftIds.includes(t.owner_id)).length }));
+  const leftIds = orphans.map((x) => x.owner_id);
+  const roster = reSplitMembers.map((m) => ({ name: m.name, count: tasks.filter((x) => x.owner_id === m.id && x.status !== "done" && !leftIds.includes(x.owner_id)).length }));
   let ok = false;
   if (roster.length) {
     try {
       const r = await fetch("/api/breakdown", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "reassign", tasks: orphans.map((t) => ({ id: t.id, title: t.title, deadline: t.deadline || null })), members: roster }),
+        body: JSON.stringify({ mode: "reassign", tasks: orphans.map((x) => ({ id: x.id, title: x.title, deadline: x.deadline || null })), members: roster }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || "AI failed");
       for (const a of j.assign) {
-        const t = reSplitTasks.find((x) => x.id === a.task_id);
+        const task = reSplitTasks.find((x) => x.id === a.task_id);
         const m = reSplitMembers.find((x) => x.name.toLowerCase() === String(a.owner || "").trim().toLowerCase());
-        if (t && m) t.newOwner = m.name;
+        if (task && m) task.newOwner = m.name;
       }
-      if (reSplitTasks.every((t) => t.newOwner)) ok = true;
+      if (reSplitTasks.every((x) => x.newOwner)) ok = true;
     } catch { ok = false; }
   }
   if (!ok) {
@@ -548,20 +702,20 @@ async function openReSplit(orphans, keptMembers, addedNames) {
     const order = roster.slice().sort((a, b) => a.count - b.count);
     if (order.length) {
       let idx = 0;
-      for (const t of reSplitTasks) { if (!t.newOwner) t.newOwner = order[idx++ % order.length].name; }
+      for (const task of reSplitTasks) { if (!task.newOwner) task.newOwner = order[idx++ % order.length].name; }
     }
-    $("#reSplitStatus").textContent = "AI could not re-split — shared out evenly instead. Change any task below if you like.";
-  } else $("#reSplitStatus").textContent = "AI shared out the tasks. Change any owner below, then save.";
+    $("#reSplitStatus").textContent = t("aiFallback");
+  } else $("#reSplitStatus").textContent = t("aiShared");
   renderReSplit();
   $("#reSplitSave").classList.remove("hidden");
 }
 function renderReSplit() {
   const names = reSplitMembers.map((m) => m.name);
-  $("#reSplitPreview").innerHTML = reSplitTasks.map((t, i) => `<div class="aiTask">
-      <span class="rsTitle">${esc(t.title)}</span>
-      <select data-resplit="${i}" aria-label="New owner">
-        <option value="">Unassigned</option>
-        ${names.map((n) => `<option value="${esc(n)}" ${n === t.newOwner ? "selected" : ""}>${esc(n)}</option>`).join("")}
+  $("#reSplitPreview").innerHTML = reSplitTasks.map((task, i) => `<div class="aiTask">
+      <span class="rsTitle">${esc(task.title)}</span>
+      <select data-resplit="${i}" aria-label="${t("changeOwner")}">
+        <option value="">${t("unassigned")}</option>
+        ${names.map((n) => `<option value="${esc(n)}" ${n === task.newOwner ? "selected" : ""}>${esc(n)}</option>`).join("")}
       </select>
     </div>`).join("");
 }
@@ -571,18 +725,20 @@ $("#reSplitPreview").addEventListener("change", (e) => {
 });
 async function saveReSplit() {
   const b = writeBatch(fdb);
-  reSplitTasks.forEach((t) => {
-    if (!t.newOwner) return;
-    const m = reSplitMembers.find((x) => x.name === t.newOwner);
-    if (m && m.id) b.update(doc(col(groupId, "tasks"), t.id), { owner_id: m.id });
+  reSplitTasks.forEach((task) => {
+    if (!task.newOwner) return;
+    const m = reSplitMembers.find((x) => x.name === task.newOwner);
+    if (m && m.id) b.update(doc(col(groupId, "tasks"), task.id), { owner_id: m.id });
   });
-  try { await b.commit(); } catch (err) { return $("#reSplitStatus").textContent = "Could not save: " + err.message; }
+  try { await b.commit(); } catch (err) { return $("#reSplitStatus").textContent = t("boardSaveErr") + err.message; }
   $("#reSplitDialog").close();
-  toast("Tasks reassigned");
+  toast(t("tasksReassigned"));
   location.reload();
 }
 
 // ---------- Start ----------
+$("#langBtn").onclick = () => setLang(lang === "bm" ? "en" : "bm");
+applyLang();
 $("#signInBtn").onclick = doSignIn;
 $("#signInBtn2").onclick = doSignIn;
 $("#signOutBtn").onclick = () => signOut(auth);
