@@ -121,6 +121,7 @@
       <div id="contrib"></div>
       <div class="actions" style="margin-top:14px">
         <button id="contribBtn" class="ghost small" data-i18n="contribSummary">Contribution summary</button>
+        <button id="healthBtn" class="ghost small" data-i18n="teamHealth">Team health</button>
       </div>
     </section>
   </main>
@@ -197,6 +198,30 @@
       <menu>
         <button value="cancel" class="ghost" data-i18n="close">Close</button>
         <button id="checkGo" type="button" data-i18n="checkGo">Check against the task</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <dialog id="healthDialog">
+    <form method="dialog">
+      <h2 data-i18n="teamHealth">Team health</h2>
+      <p class="hint" data-i18n="healthHint">Who has been active, and who needs a nudge.</p>
+      <div id="healthList"></div>
+      <menu>
+        <button value="cancel" class="ghost" data-i18n="close">Close</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <dialog id="nudgeDialog">
+    <form method="dialog">
+      <h2 id="nudgeTitle"></h2>
+      <p id="nudgeStatus" class="hint"></p>
+      <textarea id="nudgeText" rows="4"></textarea>
+      <menu>
+        <button value="cancel" class="ghost" data-i18n="close">Close</button>
+        <button id="nudgeAgain" type="button" class="ghost small" data-i18n="nudgeFirmer">Write a firmer one</button>
+        <button id="nudgeSend" type="button" class="small" data-i18n="nudgeSend">Open WhatsApp</button>
       </menu>
     </form>
   </dialog>

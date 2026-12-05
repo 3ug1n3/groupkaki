@@ -93,6 +93,27 @@ Return ONLY JSON: {"score":<0-100>,"covered":["..."],"missing":["..."],"tips":["
   }
 }
 
+// mode:"nudge" — write a WhatsApp nudge for a member who is quiet or overdue.
+async function writeNudge(req, res, member, board, stats, firmer, lang) {
+  const prompt = `You write short WhatsApp messages for a Malaysian university group assignment board (GroupKaki).
+The message is for ${member.name}, who has been quiet or has overdue work.
+Board: "${board.name}"${board.due_date ? `, due ${board.due_date}` : ""}. Today: ${board.today}.
+${member.name}'s stats: ${stats.done}/${stats.assigned} tasks done, ${stats.overdue} overdue, last activity ${stats.lastActive}.
+Tone: ${firmer ? "firmer but still respectful — mention the deadline pressure and that the group is counting on them" : "warm and friendly, like a classmate, no blame"}.
+Language: ${lang === "bm" ? "Bahasa Melayu santai" : "casual Malaysian English (a little 'lah' is fine)"}.
+Rules: 2-3 sentences max, no emojis except at most one, no bullet points, no greeting header.
+Return ONLY JSON: {"message":"..."}`;
+
+  try {
+    const out = await askILMU([{ role: "user", content: prompt }], 0.6);
+    const msg = String(firstJSON(out).message || "").trim();
+    if (!msg) throw new Error("empty");
+    res.status(200).json({ message: msg });
+  } catch (e) {
+    res.status(500).json({ error: "AI could not write that. Try again." });
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
   const { mode } = req.body || {};
@@ -113,6 +134,12 @@ export default async function handler(req, res) {
     const { task, work, brief, lang = "en" } = req.body || {};
     if (!task?.title || !work) return res.status(400).json({ error: "No task or work" });
     return checkWork(req, res, task, work, brief, lang);
+  }
+
+  if (mode === "nudge") {
+    const { member, board, stats, firmer = false, lang = "en" } = req.body || {};
+    if (!member?.name) return res.status(400).json({ error: "No member" });
+    return writeNudge(req, res, member, board, stats, firmer, lang);
   }
 
   const { text, members = [], today } = req.body || {};

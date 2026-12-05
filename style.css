@@ -208,6 +208,15 @@ dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:16px 
 #toast{position:fixed;left:50%;bottom:24px;z-index:50;transform:translate(-50%,20px);opacity:0;pointer-events:none;background:var(--ink);color:#fff;
   font-weight:700;font-size:14px;padding:12px 18px;border-radius:999px;box-shadow:0 12px 30px -10px #1B2A4A99;transition:opacity .2s,transform .2s}
 
+/* ---------- Team health ---------- */
+.hRow{padding:12px 0;border-top:1px solid var(--line)}
+.hRow:first-child{border-top:0}
+.hRow.flag .csHead b{color:var(--margin)}
+.hFlag{color:var(--margin);font-size:15px;margin-left:2px}
+.hMeta{font-size:13px;color:var(--ink2);margin:4px 0 8px;padding-left:36px}
+.hRow .ghost{margin-left:36px}
+#nudgeText{margin:6px 0 0}
+
 /* ---------- Work checker ---------- */
 .task p .score{display:inline-grid;place-items:center;min-width:30px;height:22px;padding:0 5px;margin-left:8px;border-radius:999px;
   font:800 12px/1 var(--body);vertical-align:2px;flex:none}

@@ -1,6 +1,6 @@
 // GroupKaki — main app logic (Firebase Firestore)
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getFirestore, collection, doc, addDoc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch, orderBy, query, onSnapshot }
+import { getFirestore, collection, doc, addDoc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch, orderBy, query, onSnapshot, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
@@ -102,6 +102,10 @@ const STR = {
     checkGo: "Check against the task", checkNeedWork: "Upload your part first (or at least 40 characters of text).",
     checkReading: "Reading your work and checking it against the task…", checkScoreLbl: "coverage score",
     checkCovered: "Covered", checkMissing: "Still missing", checkTips: "Tips to improve", checkSaved: "Check saved to the task",
+    teamHealth: "Team health", healthHint: "Who has been active, and who needs a nudge.", healthFlag: "Needs attention",
+    lastActive: "Last activity", never: "never", today: "today", yesterday: "yesterday", daysAgo: "days ago",
+    inactive: "inactive", days: "days", nudgeBtn: "Nudge", nudgeTitle: "Nudge", nudgeWriting: "Asking Kaki to write a friendly message…",
+    nudgeFirmer: "Write a firmer one", nudgeSend: "Open WhatsApp",
   },
   bm: {
     guide: "Panduan", signIn: "Log masuk dengan Google", signOut: "Log keluar",
@@ -175,6 +179,10 @@ const STR = {
     checkGo: "Semak dengan tugasan", checkNeedWork: "Muat naik bahagian anda dahulu (atau sekurang-kurangnya 40 aksara teks).",
     checkReading: "Membaca kerja anda dan menyemak dengan tugasan…", checkScoreLbl: "skor liputan",
     checkCovered: "Dah lengkap", checkMissing: "Masih kurang", checkTips: "Cara untuk baik pulih", checkSaved: "Semakan disimpan pada tugasan",
+    teamHealth: "Kesihatan pasukan", healthHint: "Siapa aktif, dan siapa perlu diingatkan.", healthFlag: "Perlu perhatian",
+    lastActive: "Aktiviti terakhir", never: "tidak pernah", today: "hari ini", yesterday: "semalam", daysAgo: "hari lalu",
+    inactive: "tidak aktif", days: "hari", nudgeBtn: "Ingatkan", nudgeTitle: "Ingatkan", nudgeWriting: "Meminta Kaki tulis mesej mesra…",
+    nudgeFirmer: "Tulis yang lebih tegas", nudgeSend: "Buka WhatsApp",
   },
 };
 let lang = lsGet("gk_lang") === "bm" ? "bm" : "en";
@@ -387,7 +395,7 @@ function updateAlertBar() {
 async function addTask(e) {
   e.preventDefault();
   const f = new FormData(e.target);
-  const row = { title: f.get("title"), owner_id: f.get("owner_id") || null, deadline: f.get("deadline") || null, status: "todo", created_at: now() };
+  const row = { title: f.get("title"), owner_id: f.get("owner_id") || null, deadline: f.get("deadline") || null, status: "todo", created_at: now(), updated_at: serverTimestamp(), updated_by: myOwner || null };
   try { await addDoc(col(groupId, "tasks"), row); e.target.reset(); toast(t("taskAdded")); }
   catch (err) { alert(err.message); }
 }
@@ -396,7 +404,7 @@ async function onBoardClick(e) {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.to) {
     try {
-      await updateDoc(doc(col(groupId, "tasks"), b.dataset.id), { status: b.dataset.to });
+      await updateDoc(doc(col(groupId, "tasks"), b.dataset.id), { status: b.dataset.to, updated_at: serverTimestamp(), updated_by: myOwner || null });
       toast(b.dataset.to === "done" ? t("markedDone") : b.dataset.to === "doing" ? t("movedDoing") : t("movedTodo"));
     } catch (err) { toast(t("moveErr")); }
   } else if (b.dataset.del) {
@@ -414,7 +422,7 @@ async function onBoardClick(e) {
 async function onBoardChange(e) {
   const el = e.target.closest(".edit"); if (!el) return;
   try {
-    await updateDoc(doc(col(groupId, "tasks"), el.dataset.id), { [el.dataset.field]: el.value || null });
+    await updateDoc(doc(col(groupId, "tasks"), el.dataset.id), { [el.dataset.field]: el.value || null, updated_at: serverTimestamp(), updated_by: myOwner || null });
     toast(el.dataset.field === "deadline" ? t("dueUpdated") : t("ownerUpdated"));
   } catch (err) { toast(t("saveErr")); }
 }
@@ -575,6 +583,78 @@ function renderCheckResult(j) {
     ${j.covered.length ? `<b class="ckLbl">${t("checkCovered")}</b>${list(j.covered, "ok", "✓")}` : ""}
     ${j.missing.length ? `<b class="ckLbl">${t("checkMissing")}</b>${list(j.missing, "miss", "✗")}` : ""}
     ${j.tips.length ? `<b class="ckLbl">${t("checkTips")}</b>${list(j.tips, "tip", "→")}` : ""}`;
+}
+// ---------- Team health & free-rider nudges ----------
+const INACTIVE_DAYS = 3;
+const toDate = (v) => { const d = v?.toDate ? v.toDate() : v ? new Date(v) : null; return d && !isNaN(d) ? d : null; };
+function healthRows() {
+  return members.map((m) => {
+    const mine = tasks.filter((x) => x.owner_id === m.id);
+    const done = mine.filter((x) => x.status === "done").length;
+    const overdue = mine.filter((x) => x.status !== "done" && x.deadline && daysUntil(x.deadline) < 0).length;
+    const touched = tasks.map((x) => x.updated_by === m.id ? toDate(x.updated_at) : null).filter(Boolean);
+    const lastActive = touched.length ? new Date(Math.max(...touched.map((d) => d.getTime()))) : null;
+    const inactiveDays = lastActive ? Math.floor((Date.now() - lastActive.getTime()) / 86400000) : null;
+    const flagged = (inactiveDays === null && tasks.length > 0) || (inactiveDays !== null && inactiveDays >= INACTIVE_DAYS) || overdue > 0;
+    return { m, assigned: mine.length, done, overdue, lastActive, inactiveDays, flagged };
+  });
+}
+const relWhen = (d) => {
+  if (!d) return t("never");
+  const days = Math.floor((Date.now() - d.getTime()) / 86400000);
+  if (days <= 0) return t("today");
+  if (days === 1) return t("yesterday");
+  return `${days} ${t("daysAgo")}`;
+};
+function openHealth() {
+  const rows = healthRows();
+  $("#healthList").innerHTML = rows.map((r) => `<div class="hRow ${r.flagged ? "flag" : ""}">
+      <div class="csHead">${avatar(r.m)}<b>${esc(r.m.name)}</b>${r.flagged ? `<span class="hFlag" title="${t("healthFlag")}">⚑</span>` : ""}<span class="bc">${r.done}/${r.assigned}${r.overdue ? ` · ${r.overdue} ${t("overdueTasks")}` : ""}</span></div>
+      <div class="hMeta">${t("lastActive")}: ${r.lastActive ? relWhen(r.lastActive) : t("never")}${r.flagged && r.inactiveDays !== null && r.inactiveDays >= INACTIVE_DAYS ? ` · ${t("inactive")} ${r.inactiveDays}+ ${t("days")}` : ""}</div>
+      ${r.flagged ? `<button class="ghost small" data-nudge="${r.m.id}">${t("nudgeBtn")}</button>` : ""}
+    </div>`).join("");
+  $("#healthDialog").showModal();
+}
+let nudgeMember = null, nudgeFirmer = false;
+async function openNudge(memberId, firmer) {
+  nudgeMember = members.find((m) => m.id === memberId);
+  if (!nudgeMember) return;
+  nudgeFirmer = !!firmer;
+  const r = healthRows().find((x) => x.m.id === memberId);
+  $("#nudgeTitle").textContent = `${t("nudgeTitle")} — ${nudgeMember.name}`;
+  $("#nudgeText").value = "";
+  $("#nudgeStatus").textContent = t("nudgeWriting");
+  $("#nudgeDialog").showModal();
+  try {
+    const res = await fetch("/api/breakdown", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "nudge",
+        member: { name: nudgeMember.name },
+        board: { name: groupName, due_date: groupMeta.due || null, today: now().slice(0, 10) },
+        stats: { done: r.done, assigned: r.assigned, overdue: r.overdue, lastActive: r.lastActive ? r.lastActive.toISOString().slice(0, 10) : "never" },
+        firmer: nudgeFirmer, lang,
+      }),
+    });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || t("aiError"));
+    $("#nudgeText").value = j.message;
+    $("#nudgeStatus").textContent = "";
+  } catch (err) {
+    $("#nudgeStatus").textContent = err.message;
+    $("#nudgeText").value = buildFallbackNudge(nudgeMember);
+  }
+}
+function buildFallbackNudge(m) {
+  const r = healthRows().find((x) => x.m.id === m.id);
+  return lang === "bm"
+    ? `Eh ${m.name}, ${groupName}${r.overdue ? ` — ada ${r.overdue} tugasan dah lewat ni` : ""}. Boleh update di papan bila dah buat? ${location.href}`
+    : `Eh ${m.name}, quick one for ${groupName}${r.overdue ? ` — ${r.overdue} task(s) are overdue` : ""}. Can you update the board once you're done? ${location.href}`;
+}
+function sendNudge() {
+  const text = $("#nudgeText").value.trim() || buildFallbackNudge(nudgeMember);
+  window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
+  $("#nudgeDialog").close();
 }
 // ---------- Guide & setup checklist ----------
 let gIdx = 0;
@@ -905,6 +985,10 @@ if (groupId) {
   document.querySelectorAll("[data-kaki-q]").forEach((chip) => { chip.onclick = () => askKaki(chip.textContent.trim()); });
   $("#contribBtn").onclick = openContrib;
   $("#contribCopy").onclick = copyContrib;
+  $("#healthBtn").onclick = openHealth;
+  $("#healthList").addEventListener("click", (e) => { const b = e.target.closest("[data-nudge]"); if (b) openNudge(b.dataset.nudge); });
+  $("#nudgeAgain").onclick = () => openNudge(nudgeMember.id, true);
+  $("#nudgeSend").onclick = sendNudge;
   $("#reSplitSave").onclick = saveReSplit;
   $("#editBoardBtn").onclick = openEditBoard;
   $("#editBoardSave").onclick = saveBoardEdits;
