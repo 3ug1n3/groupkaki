@@ -104,6 +104,7 @@
         <button id="shareBtn" class="ghost" data-i18n="copyInvite">Copy invite link</button>
         <button id="myTasksBtn" class="ghost" data-i18n="myTasks">My tasks</button>
         <button id="digestBtn" class="ghost" data-i18n="dailyUpdate">Daily update</button>
+        <button id="reportBtn" class="ghost" data-i18n="buildReport">Build final report</button>
         <button id="aiBtn" class="ghost" data-i18n="splitFile">Split assignment file</button>
       </div>
     </div>
@@ -197,7 +198,22 @@
       <div id="checkResult"></div>
       <menu>
         <button value="cancel" class="ghost" data-i18n="close">Close</button>
+        <button id="checkSavePart" type="button" class="ghost small" data-i18n="saveAsPart">Save as my part</button>
         <button id="checkGo" type="button" data-i18n="checkGo">Check against the task</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <dialog id="reportDialog">
+    <form method="dialog">
+      <h2 data-i18n="buildReport">Build final report</h2>
+      <p class="hint" data-i18n="reportHint">Pick and order the saved parts, then download one .docx with everything.</p>
+      <div id="reportParts"></div>
+      <label class="chk"><input type="checkbox" id="reportSmooth" /> <span data-i18n="reportSmoothLbl">Let AI smooth the transitions</span></label>
+      <p id="reportStatus" class="hint"></p>
+      <menu>
+        <button value="cancel" class="ghost" data-i18n="close">Close</button>
+        <button id="reportGo" type="button" data-i18n="reportDownload">Download .docx</button>
       </menu>
     </form>
   </dialog>

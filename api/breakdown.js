@@ -128,6 +128,38 @@ Return ONLY JSON: {"message":"..."}`;
   }
 }
 
+// mode:"merge" — write a short intro and 1-2 sentence transitions between the members' parts.
+// NEVER rewrites or returns the student text itself, only connecting prose.
+async function mergeParts(req, res, board, parts, lang) {
+  const titles = parts.map((p, i) => `${i + 1}. "${p.title}" (${p.owner || "unassigned"})`);
+  const prompt = `You write connective prose for a Malaysian university group report that is already written by the members.
+Language: ${lang === "bm" ? "Bahasa Melayu formal-atas-santai" : "formal but warm English"}.
+Report: "${board.name}"${board.subject ? `, subject ${board.subject}` : ""}${board.due_date ? `, submission date ${board.due_date}` : ""}.
+The parts, in order:
+${titles.join("\n")}
+1. Write a 2-3 sentence introduction for the whole report (what it covers, in what order).
+2. For the seam between each pair of consecutive parts, write ONE linking sentence of 1-2 sentences that flows from the previous part into the next (e.g. "Having established X, this section now turns to Y.").
+3. NEVER rewrite, summarise or reproduce the members' own text. Only new connective sentences.
+4. A short closing sentence is optional but do not add conclusions that need content knowledge.
+Return ONLY JSON: {"intro":"...","transitions":[{"after":<index of the part starting at 0>,"text":"..."}],"outro":"..."}`;
+
+  try {
+    const out = await askILMU([{ role: "user", content: prompt }], 0.4);
+    const json = firstJSON(out);
+    const transitions = Array.isArray(json.transitions)
+      ? json.transitions.map((x) => ({ after: Math.max(0, Math.round(Number(x.after) || 0)), text: String(x.text || "").trim() })).filter((x) => x.text)
+      : [];
+    res.status(200).json({
+      intro: String(json.intro || "").trim(),
+      transitions,
+      outro: String(json.outro || "").trim(),
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "AI could not write transitions. The report will still build without them." });
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
   const { mode } = req.body || {};
@@ -154,6 +186,12 @@ export default async function handler(req, res) {
     const { member, board, stats, firmer = false, lang = "en" } = req.body || {};
     if (!member?.name) return res.status(400).json({ error: "No member" });
     return writeNudge(req, res, member, board, stats, firmer, lang);
+  }
+
+  if (mode === "merge") {
+    const { board, parts = [], lang = "en" } = req.body || {};
+    if (!parts.length) return res.status(400).json({ error: "No parts" });
+    return mergeParts(req, res, board, parts, lang);
   }
 
   const { text, members = [], today } = req.body || {};

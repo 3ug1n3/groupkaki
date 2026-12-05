@@ -106,6 +106,13 @@ const STR = {
     lastActive: "Last activity", never: "never", today: "today", yesterday: "yesterday", daysAgo: "days ago",
     inactive: "inactive", days: "days", nudgeBtn: "Nudge", nudgeTitle: "Nudge", nudgeWriting: "Asking Kaki to write a friendly message…",
     nudgeFirmer: "Write a firmer one", nudgeSend: "Open WhatsApp",
+    saveAsPart: "Save as my part", partSaved: "Your part is saved for the final report",
+    buildReport: "Build final report", reportHint: "Pick and order the saved parts, then download one .docx with everything.",
+    reportSmoothLbl: "Let AI smooth the transitions", reportDownload: "Download .docx", reportNone: "No saved parts yet. Use 'Check my work' → 'Save as my part' first.",
+    reportPickOne: "Tick at least one part.", reportBuilding: "Building the document…",
+    reportSmoothFail: "AI transitions skipped (report still builds).", reportDone: "Report downloaded",
+    reportContents: "Contents", reportAppendix: "Appendix: Contribution", due: "Due date",
+    reportColMember: "Member", reportColTasks: "Tasks assigned", reportColDone: "Tasks done",
   },
   bm: {
     guide: "Panduan", signIn: "Log masuk dengan Google", signOut: "Log keluar",
@@ -183,6 +190,13 @@ const STR = {
     lastActive: "Aktiviti terakhir", never: "tidak pernah", today: "hari ini", yesterday: "semalam", daysAgo: "hari lalu",
     inactive: "tidak aktif", days: "hari", nudgeBtn: "Ingatkan", nudgeTitle: "Ingatkan", nudgeWriting: "Meminta Kaki tulis mesej mesra…",
     nudgeFirmer: "Tulis yang lebih tegas", nudgeSend: "Buka WhatsApp",
+    saveAsPart: "Simpan sebagai bahagian saya", partSaved: "Bahagian anda disimpan untuk laporan akhir",
+    buildReport: "Bina laporan akhir", reportHint: "Pilih dan susun bahagian yang disimpan, kemudian muat turun satu .docx lengkap.",
+    reportSmoothLbl: "Biar AI haluskan peralihan", reportDownload: "Muat turun .docx", reportNone: "Belum ada bahagian disimpan. Guna 'Semak kerja saya' → 'Simpan sebagai bahagian saya' dahulu.",
+    reportPickOne: "Tanda sekurang-kurangnya satu bahagian.", reportBuilding: "Membina dokumen…",
+    reportSmoothFail: "Peralihan AI dilangkau (laporan tetap dibina).", reportDone: "Laporan dimuat turun",
+    reportContents: "Kandungan", reportAppendix: "Lampiran: Sumbangan", due: "Tarikh akhir",
+    reportColMember: "Ahli", reportColTasks: "Tugasan diberi", reportColDone: "Tugasan siap",
   },
 };
 let lang = lsGet("gk_lang") === "bm" ? "bm" : "en";
@@ -522,11 +536,11 @@ async function aiAdd() {
 }
 
 // ---------- AI work checker ----------
-let checkTaskId = null, checkWorkText = "";
+let checkTaskId = null, checkWorkText = "", checkPartName = "";
 function openCheck(taskId) {
   const task = tasks.find((x) => x.id === taskId);
   if (!task) return;
-  checkTaskId = taskId; checkWorkText = "";
+  checkTaskId = taskId; checkWorkText = ""; checkPartName = "";
   $("#checkTask").textContent = `"${task.title}"`;
   $("#checkResult").innerHTML = ""; $("#checkStatus").textContent = "";
   $("#checkDrop").classList.remove("has");
@@ -542,15 +556,26 @@ async function onCheckFilePicked(file) {
   try {
     checkWorkText = (await readFile(file)).replace(/\s+\n/g, "\n").trim();
     if (checkWorkText.length < 40) throw new Error(t("aiNoText"));
+    checkPartName = file.name;
     $("#checkDrop").classList.add("has");
     $("#checkDropTitle").textContent = file.name;
     $("#checkDropSub").textContent = `${checkWorkText.split(/\s+/).length} ${t("aiWords")}`;
   } catch (err) {
-    checkWorkText = "";
+    checkWorkText = ""; checkPartName = "";
     $("#checkDrop").classList.remove("has");
     $("#checkDropTitle").textContent = t("checkDropTitle");
     $("#checkDropSub").textContent = err.message;
   }
+}
+async function saveMyPart() {
+  const task = tasks.find((x) => x.id === checkTaskId);
+  if (!task || !checkWorkText) { $("#checkStatus").textContent = t("checkNeedWork"); return; }
+  $("#checkSavePart").disabled = true;
+  try {
+    await updateDoc(doc(col(groupId, "tasks"), checkTaskId), { part_text: checkWorkText.slice(0, 40000), part_name: checkPartName || "", part_updated_at: now() });
+    toast(t("partSaved"));
+  } catch (err) { $("#checkStatus").textContent = t("saveErr"); }
+  finally { $("#checkSavePart").disabled = false; }
 }
 async function runCheck() {
   const task = tasks.find((x) => x.id === checkTaskId);
@@ -655,6 +680,95 @@ function sendNudge() {
   const text = $("#nudgeText").value.trim() || buildFallbackNudge(nudgeMember);
   window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
   $("#nudgeDialog").close();
+}
+// ---------- Build final report from members' parts ----------
+let reportParts = []; // [{id, include, title, owner, text, updated}]
+function openReport() {
+  const withParts = tasks.filter((x) => x.part_text);
+  if (!withParts.length) { toast(t("reportNone")); return; }
+  reportParts = withParts
+    .sort((a, b) => String(a.created_at || "").localeCompare(String(b.created_at || "")))
+    .map((x) => ({ id: x.id, include: true, title: x.title, owner: members.find((m) => m.id === x.owner_id)?.name || null, text: x.part_text, updated: x.part_updated_at || null, name: x.part_name || "" }));
+  $("#reportStatus").textContent = "";
+  renderReportParts();
+  $("#reportSmooth").checked = false;
+  $("#reportDialog").showModal();
+}
+function renderReportParts() {
+  $("#reportParts").innerHTML = reportParts.map((p, i) => `<div class="rpRow">
+      <label class="chk"><input type="checkbox" data-rp-keep="${i}" ${p.include ? "checked" : ""} /><span></span></label>
+      <span class="rpTitle">${esc(p.title)}</span>
+      <span class="rpMeta">${esc(p.owner || t("unassigned"))}${p.name ? ` · ${esc(p.name)}` : ""}</span>
+      <button class="ghost small" data-rp-up="${i}" ${i === 0 ? "disabled" : ""} aria-label="Move up">↑</button>
+      <button class="ghost small" data-rp-down="${i}" ${i === reportParts.length - 1 ? "disabled" : ""} aria-label="Move down">↓</button>
+    </div>`).join("");
+}
+$("#reportParts").addEventListener("click", (e) => {
+  const up = e.target.closest("[data-rp-up]"), down = e.target.closest("[data-rp-down]");
+  if (up && !up.disabled) { const i = +up.dataset.rpUp; [reportParts[i - 1], reportParts[i]] = [reportParts[i], reportParts[i - 1]]; renderReportParts(); }
+  else if (down && !down.disabled) { const i = +down.dataset.rpDown; [reportParts[i + 1], reportParts[i]] = [reportParts[i], reportParts[i + 1]]; renderReportParts(); }
+});
+$("#reportParts").addEventListener("change", (e) => {
+  const el = e.target.closest("[data-rp-keep]"); if (!el) return;
+  reportParts[+el.dataset.rpKeep].include = el.checked;
+});
+async function fetchSmoothBits() {
+  const chosen = reportParts.filter((p) => p.include);
+  if (chosen.length < 2) return null;
+  try {
+    const r = await fetch("/api/breakdown", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "merge", board: { name: groupName, subject: groupMeta.subject || "", due_date: groupMeta.due || null }, parts: chosen.map((p) => ({ title: p.title, owner: p.owner })), lang }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error);
+    return j;
+  } catch (err) { $("#reportStatus").textContent = t("reportSmoothFail"); return null; }
+}
+async function buildReport() {
+  const chosen = reportParts.filter((p) => p.include);
+  if (!chosen.length) { $("#reportStatus").textContent = t("reportPickOne"); return; }
+  $("#reportGo").disabled = true;
+  $("#reportStatus").textContent = t("reportBuilding");
+  let smooth = null;
+  try {
+    if ($("#reportSmooth").checked) smooth = await fetchSmoothBits();
+    const docx = await import("https://cdn.jsdelivr.net/npm/docx@9.0.2/build/index.browser.min.js/+esm");
+    const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, Table, TableRow, TableCell, WidthType } = docx;
+    const children = [
+      new Paragraph({ text: groupName, heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER }),
+      new Paragraph({ text: groupMeta.subject || "", alignment: AlignmentType.CENTER, spacing: { after: 200 } }),
+      new Paragraph({ text: members.map((m) => m.name).join(" · "), alignment: AlignmentType.CENTER }),
+      groupMeta.due ? new Paragraph({ text: t("due") + ": " + groupMeta.due, alignment: AlignmentType.CENTER, spacing: { after: 400 } }) : new Paragraph({ spacing: { after: 400 } }),
+      new Paragraph({ text: t("reportContents"), heading: HeadingLevel.HEADING_1 }),
+      ...chosen.map((p, i) => new Paragraph({ text: `${i + 1}. ${p.title}` })),
+    ];
+    if (smooth?.intro) children.push(new Paragraph({ text: smooth.intro, spacing: { before: 300, after: 200 } }));
+    chosen.forEach((p, i) => {
+      children.push(new Paragraph({ text: p.title, heading: HeadingLevel.HEADING_1 }));
+      if (p.owner) children.push(new Paragraph({ children: [new TextRun({ text: p.owner, italics: true, size: 18, color: "4E5B78" })], spacing: { after: 120 } }));
+      for (const para of p.text.split(/\n{2,}/)) {
+        if (para.trim()) children.push(new Paragraph({ text: para.trim() }));
+      }
+      const link = smooth?.transitions?.find((x) => x.after === i && i < chosen.length - 1);
+      if (link) children.push(new Paragraph({ text: link.text, spacing: { before: 160, after: 160 } }));
+    });
+    if (smooth?.outro) children.push(new Paragraph({ text: smooth.outro, spacing: { before: 300 } }));
+    children.push(new Paragraph({ text: t("reportAppendix"), heading: HeadingLevel.HEADING_1, pageBreakBefore: true }));
+    const rows = [new TableRow({ children: [t("reportColMember"), t("reportColTasks"), t("reportColDone")].map((h) => new TableCell({ children: [new Paragraph({ text: h, bold: true })] })) })];
+    for (const r of contribRows()) rows.push(new TableRow({ children: [r.m.name, String(r.mine.length), String(r.done.length)].map((v) => new TableCell({ children: [new Paragraph({ text: v })] })) }));
+    children.push(new Table({ rows, width: { size: 100, type: WidthType.PERCENTAGE } }));
+    const doc = new Document({ sections: [{ children }] });
+    const blob = await Packer.toBlob(doc);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = groupName.replace(/[\\/:*?"<>|]/g, "_") + ".docx";
+    a.click();
+    URL.revokeObjectURL(a.href);
+    $("#reportStatus").textContent = "";
+    toast(t("reportDone"));
+  } catch (err) { $("#reportStatus").textContent = err.message || t("reportSmoothFail"); }
+  finally { $("#reportGo").disabled = false; }
 }
 // ---------- Guide & setup checklist ----------
 let gIdx = 0;
@@ -1007,6 +1121,9 @@ if (groupId) {
     if (ev === "drop") onFilePicked(e.dataTransfer.files[0]);
   }));
   $("#checkGo").onclick = runCheck;
+  $("#checkSavePart").onclick = saveMyPart;
+  $("#reportBtn").onclick = openReport;
+  $("#reportGo").onclick = buildReport;
   $("#checkFile").addEventListener("change", (e) => onCheckFilePicked(e.target.files[0]));
   ["dragover", "dragleave", "drop"].forEach((ev) => $("#checkDrop").addEventListener(ev, (e) => {
     e.preventDefault(); $("#checkDrop").classList.toggle("over", ev === "dragover");
