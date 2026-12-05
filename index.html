@@ -232,6 +232,25 @@
     </div>
   </dialog>
 
+  <div id="kakiChat" class="kakiChat hidden">
+    <div class="kakiHead">
+      <span class="kakiAvatar" aria-hidden="true">GK</span>
+      <b data-i18n="kakiTitle">Ask Kaki</b>
+      <button id="kakiClose" class="ghost small" aria-label="Close" data-i18n-aria="close">✕</button>
+    </div>
+    <div id="kakiLog" class="kakiLog" aria-live="polite"></div>
+    <div class="kakiChips">
+      <button class="small ghost" data-kaki-q data-i18n="kakiChip1">What should I do next?</button>
+      <button class="small ghost" data-kaki-q data-i18n="kakiChip2">Who is behind?</button>
+      <button class="small ghost" data-kaki-q data-i18n="kakiChip3">What's due this week?</button>
+    </div>
+    <form id="kakiForm" class="kakiForm">
+      <input name="q" required placeholder="Ask Kaki anything…" data-i18n-ph="kakiAskPh" aria-label="Ask Kaki" />
+      <button type="submit" class="small" aria-label="Send" data-i18n-aria="kakiSend">➤</button>
+    </form>
+  </div>
+  <button id="kakiBtn" class="kakiBtn" aria-haspopup="dialog" aria-label="Ask Kaki" data-i18n-aria="kakiTitle"><span aria-hidden="true">💬</span></button>
+
   <div id="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>

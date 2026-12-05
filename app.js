@@ -94,6 +94,8 @@ const STR = {
     readingFile: "Reading", aiNoText: "Couldn't find text in this file. If it's a scanned PDF, paste the text instead.",
     aiWords: "words read · tap Read and split", aiError: "The AI couldn't read that. Try again in a moment.",
     boardSetupDone: "Board is all set up 🎉", inviteCopied: "Invite link copied. Paste it in your group chat.",
+    kakiTitle: "Ask Kaki", kakiHello: "Hai! I'm Kaki 👋 Ask me anything about this board.", kakiAskPh: "Ask Kaki anything…", kakiSend: "Send",
+    kakiErr: "Kaki couldn't answer just now. Try again.", kakiChip1: "What should I do next?", kakiChip2: "Who is behind?", kakiChip3: "What's due this week?",
   },
   bm: {
     guide: "Panduan", signIn: "Log masuk dengan Google", signOut: "Log keluar",
@@ -159,6 +161,8 @@ const STR = {
     readingFile: "Membaca", aiNoText: "Tak jumpa teks dalam fail ini. Jika PDF imbasan, tampal teksnya sahaja.",
     aiWords: "patah kata dibaca · tekan Baca dan bahagikan", aiError: "AI tak dapat baca. Cuba lagi sebentar.",
     boardSetupDone: "Papan dah sedia sepenuhnya 🎉", inviteCopied: "Pautan jemputan disalin. Tampal dalam grup chat anda.",
+    kakiTitle: "Tanya Kaki", kakiHello: "Hai! Saya Kaki 👋 Tanya apa-apa tentang papan ini.", kakiAskPh: "Tanya Kaki apa-apa…", kakiSend: "Hantar",
+    kakiErr: "Kaki tak dapat jawab sekarang. Cuba lagi.", kakiChip1: "Apa patut saya buat seterusnya?", kakiChip2: "Siapa lagi ketinggalan?", kakiChip3: "Apa perlu hantar minggu ini?",
   },
 };
 let lang = lsGet("gk_lang") === "bm" ? "bm" : "en";
@@ -585,6 +589,61 @@ async function copyDigest() {
 }
 function waDigest() { window.open("https://wa.me/?text=" + encodeURIComponent(buildDigest()), "_blank"); }
 
+// ---------- Ask Kaki (AI assistant) ----------
+let kakiHistory = [];
+function boardJSON() {
+  const notDone = tasks.filter((x) => x.status !== "done");
+  return {
+    board: { name: groupName, subject: groupMeta.subject || "", due_date: groupMeta.due || null, today: now().slice(0, 10) },
+    members: members.map((m) => m.name),
+    tasks: tasks.map((x) => ({
+      title: x.title,
+      owner: members.find((m) => m.id === x.owner_id)?.name || null,
+      status: x.status,
+      deadline: x.deadline || null,
+    })),
+    progress: notDone.length || tasks.length ? `${tasks.length - notDone.length}/${tasks.length} done` : "no tasks",
+  };
+}
+function kakiBubble(text, who) {
+  const el = document.createElement("div");
+  el.className = "kakiMsg " + who;
+  el.textContent = text;
+  $("#kakiLog").appendChild(el);
+  $("#kakiLog").scrollTop = $("#kakiLog").scrollHeight;
+}
+function toggleKaki(open) {
+  const box = $("#kakiChat");
+  const show = open ?? box.classList.contains("hidden");
+  box.classList.toggle("hidden", !show);
+  $("#kakiBtn").classList.toggle("off", show);
+  if (show && !kakiHistory.length) kakiBubble(t("kakiHello"), "kaki");
+  if (show) $("#kakiForm").q.focus();
+}
+async function askKaki(q) {
+  kakiBubble(q, "me");
+  kakiHistory.push({ role: "user", content: q });
+  const thinking = document.createElement("div");
+  thinking.className = "kakiMsg kaki kakiThinking";
+  thinking.textContent = "…";
+  $("#kakiLog").appendChild(thinking);
+  $("#kakiLog").scrollTop = $("#kakiLog").scrollHeight;
+  try {
+    const r = await fetch("/api/breakdown", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "ask", question: q, board: boardJSON(), history: kakiHistory.slice(0, -1), lang }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || t("kakiErr"));
+    const answer = j.answer || t("kakiErr");
+    thinking.textContent = answer;
+    kakiHistory.push({ role: "assistant", content: answer });
+  } catch (err) {
+    thinking.textContent = err.message || t("kakiErr");
+  }
+  $("#kakiLog").scrollTop = $("#kakiLog").scrollHeight;
+}
+
 // ---------- Contribution summary (peer evaluation) ----------
 function contribRows() {
   return members.map((m) => {
@@ -759,6 +818,10 @@ if (groupId) {
   $("#digestBtn").onclick = openDigest;
   $("#digestCopy").onclick = copyDigest;
   $("#digestWA").onclick = waDigest;
+  $("#kakiBtn").onclick = () => toggleKaki();
+  $("#kakiClose").onclick = () => toggleKaki(false);
+  $("#kakiForm").addEventListener("submit", (e) => { e.preventDefault(); const q = e.target.q.value.trim(); if (!q) return; e.target.reset(); askKaki(q); });
+  document.querySelectorAll("[data-kaki-q]").forEach((chip) => { chip.onclick = () => askKaki(chip.textContent.trim()); });
   $("#contribBtn").onclick = openContrib;
   $("#contribCopy").onclick = copyContrib;
   $("#reSplitSave").onclick = saveReSplit;

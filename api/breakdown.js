@@ -3,6 +3,19 @@
 //   ILMU_API_URL  (chat-completions endpoint from your ILMUcode onboarding)
 //   ILMU_API_KEY
 //   ILMU_MODEL
+// Shared ILMU chat-completions call. messages: [{role, content}]. Returns the raw text reply.
+async function askILMU(messages, temperature = 0.2) {
+  const r = await fetch(process.env.ILMU_API_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.ILMU_API_KEY}` },
+    body: JSON.stringify({ model: process.env.ILMU_MODEL, messages, temperature }),
+  });
+  const j = await r.json();
+  return j.choices?.[0]?.message?.content || "";
+}
+// Extract the first {...} JSON object from a model reply.
+const firstJSON = (out) => JSON.parse(out.slice(out.indexOf("{"), out.lastIndexOf("}") + 1));
+
 // mode:"reassign" — a member left; share their unfinished tasks between the remaining members,
 // keeping everyone's total workload (including tasks they already have) as even as possible.
 async function reassign(req, res, tasks, members) {
@@ -17,19 +30,34 @@ ${tasks.map((t) => `- ${t.id}: ${t.title}${t.deadline ? ` (due ${t.deadline})` :
 Return ONLY JSON: {"assign":[{"task_id":"<id from the list>","owner":"<exact member name>"}]}`;
 
   try {
-    const r = await fetch(process.env.ILMU_API_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.ILMU_API_KEY}` },
-      body: JSON.stringify({ model: process.env.ILMU_MODEL, messages: [{ role: "user", content: prompt }], temperature: 0.2 }),
-    });
-    const j = await r.json();
-    const out = j.choices?.[0]?.message?.content || "";
-    const json = JSON.parse(out.slice(out.indexOf("{"), out.lastIndexOf("}") + 1));
-    const assign = (json.assign || []).filter((a) => a.task_id && a.owner);
+    const out = await askILMU([{ role: "user", content: prompt }]);
+    const assign = (firstJSON(out).assign || []).filter((a) => a.task_id && a.owner);
     if (assign.length !== tasks.length) throw new Error("incomplete assignment");
     res.status(200).json({ assign });
   } catch (e) {
     res.status(500).json({ error: "AI could not re-split. Falling back." });
+  }
+}
+
+// mode:"ask" — chat with Kaki, an assistant that can see the whole board.
+// history: previous {role, content} turns (role "user"/"assistant"), kept short by the client.
+async function askKaki(req, res, question, board, history, lang) {
+  const sys = `You are Kaki, a friendly helper for a Malaysian university group-assignment board (GroupKaki).
+You answer in casual, warm ${lang === "bm" ? "Bahasa Melayu (santai, guna 'korang'/'kita')" : "English with a light Malaysian flavour (you may use 'eh', 'lah' sparingly)"}.
+Answer in at most 3 short sentences or 3 tiny bullet points. Be concrete: use the board data below, mention names and dates. If the answer is not in the data, say so briefly.
+Board data (JSON):
+${JSON.stringify(board)}`;
+
+  try {
+    const out = await askILMU([
+      { role: "system", content: sys },
+      ...history.slice(-6),
+      { role: "user", content: question },
+    ], 0.4);
+    if (!out.trim()) throw new Error("empty");
+    res.status(200).json({ answer: out.trim() });
+  } catch (e) {
+    res.status(500).json({ error: lang === "bm" ? "Kaki tak dapat jawab sekarang. Cuba lagi." : "Kaki couldn't answer just now. Try again." });
   }
 }
 
@@ -41,6 +69,12 @@ export default async function handler(req, res) {
     const { tasks = [], members = [] } = req.body || {};
     if (!tasks.length || !members.length) return res.status(400).json({ error: "No tasks or members" });
     return reassign(req, res, tasks, members);
+  }
+
+  if (mode === "ask") {
+    const { question, board, history = [], lang = "en" } = req.body || {};
+    if (!question) return res.status(400).json({ error: "No question" });
+    return askKaki(req, res, question, board, history, lang);
   }
 
   const { text, members = [], today } = req.body || {};
