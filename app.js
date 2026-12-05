@@ -139,7 +139,7 @@ const STR = {
     icsExport: "Add deadlines to calendar", icsNone: "No task deadlines to export yet.", icsDone: "Calendar file downloaded: ",
     viewShare: "Share view-only link", viewShareCopied: "View-only link copied — send this to your lecturer.", viewBadge: "View only",
     darkMode: "Dark mode", lightMode: "Light mode",
-    ctaDemo: "Try a demo board", demoBuilding: "Building the demo…",
+    ctaDemo: "Try a demo board", demoBuilding: "Building the demo…", loadingBoard: "Loading board…",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
   },
   bm: {
@@ -250,7 +250,7 @@ const STR = {
     icsExport: "Tambah tarikh akhir ke kalendar", icsNone: "Belum ada tarikh akhir tugasan untuk dieksport.", icsDone: "Fail kalendar dimuat turun: ",
     viewShare: "Kongsi pautan lihat-sahaja", viewShareCopied: "Pautan lihat-sahaja disalin — hantar kepada pensyarah anda.", viewBadge: "Lihat sahaja",
     darkMode: "Mod gelap", lightMode: "Mod cerah",
-    ctaDemo: "Cuba papan demo", demoBuilding: "Membina demo…",
+    ctaDemo: "Cuba papan demo", demoBuilding: "Membina demo…", loadingBoard: "Memuatkan papan…",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
   },
 };
@@ -467,6 +467,27 @@ async function createGroup(e) {
 
 // ---------- Board ----------
 async function loadBoard() {
+  // Loading state: spinner + skeleton while the board data arrives
+  document.body.classList.add("boardLoading");
+  $("#loadingBar").classList.remove("hidden");
+  // Start the task listener first so the first paint of real data lands ASAP;
+  // rendering is held until the group doc + members have also arrived.
+  const unsubs = [];
+  let metaReady = false;
+  const paint = () => {
+    if (!boardLoaded || !metaReady) return;
+    render(); updateSetup(); updateAllDone();
+  };
+  unsubs.push(onSnapshot(query(col(groupId, "tasks"), orderBy("created_at")), (snap) => {
+    tasks = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    boardLoaded = true; // first snapshot received: tasks.length 0 is now a real answer
+    paint();
+  }));
+  unsubs.push(onSnapshot(query(col(groupId, "activity"), orderBy("at", "desc")), (snap) => {
+    activity = snap.docs.map((d) => d.data());
+    renderActivity();
+    if (snap.docs.length > 30) snap.docs.slice(30).forEach((d) => deleteDoc(d.ref).catch(() => {}));
+  }));
   let gs, ms;
   try {
     [gs, ms] = await Promise.all([
@@ -474,10 +495,11 @@ async function loadBoard() {
       getDocs(query(col(groupId, "members"), orderBy("order"))),
     ]);
   } catch (e) {
+    unsubs.forEach((u) => u());
     $("#boardView").innerHTML = `<p class='card'>${t("loadError")}</p>`;
     return;
   }
-  if (!gs.exists()) { $("#boardView").innerHTML = `<p class='card'>${t("boardNotFound")}</p>`; return; }
+  if (!gs.exists()) { unsubs.forEach((u) => u()); $("#boardView").innerHTML = `<p class='card'>${t("boardNotFound")}</p>`; return; }
   const g = gs.data();
   members = ms.docs.map((d) => ({ id: d.id, ...d.data() }));
 
@@ -488,24 +510,17 @@ async function loadBoard() {
   $("#gDaysLabel").textContent = d < 0 ? t("daysLate") : d === 1 ? t("dayToSubmit") : t("daysToSubmit");
   $(".countdown").classList.toggle("late", d < 3);
   $("#avatars").innerHTML = members.map(avatar).join("");
-  $("#ownerSelect").innerHTML = `<option value="">Unassigned</option>` +
+  $("#ownerSelect").innerHTML = `<option value="">${t("unassigned")}</option>` +
     members.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
   groupName = g.name; groupMeta = { subject: g.subject, due: g.due_date, brief_text: g.brief_text || "" };
   const savedMe = lsGet(meKey());
   myOwner = savedMe && members.some((x) => x.id === savedMe) ? savedMe : null;
   updateMyTasksBtn();
   rememberBoard(groupId, g.name, g.subject, g.due_date);
-  // Live updates: everyone's board refreshes when anyone changes a task
-  onSnapshot(query(col(groupId, "tasks"), orderBy("created_at")), (snap) => {
-    tasks = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    render(); updateSetup(); updateAllDone();
-  });
-  // Live activity feed, newest first; trim docs beyond 30 to keep the collection small
-  onSnapshot(query(col(groupId, "activity"), orderBy("at", "desc")), (snap) => {
-    activity = snap.docs.map((d) => d.data());
-    renderActivity();
-    if (snap.docs.length > 30) snap.docs.slice(30).forEach((d) => deleteDoc(d.ref).catch(() => {}));
-  });
+  metaReady = true;
+  document.body.classList.remove("boardLoading");
+  $("#loadingBar").classList.add("hidden");
+  paint(); // in case tasks arrived while we were fetching the group doc
 }
 
 function render() {
@@ -573,8 +588,10 @@ function render() {
 // Deadline alert bar: overdue / due soon, not-done tasks only
 // Board fully done? (banner added in the celebration round)
 // Board fully done? Show the "Siap!" banner (and celebrate once).
+// Never before the first task snapshot has arrived: tasks.length 0 must read "not done yet".
+let boardLoaded = false;
 function updateAllDone() {
-  const allDone = tasks.length > 0 && tasks.every((x) => x.status === "done");
+  const allDone = boardLoaded && tasks.length > 0 && tasks.every((x) => x.status === "done");
   const bar = $("#allDoneBar");
   if (!bar) return;
   if (allDone && bar.classList.contains("hidden")) {
