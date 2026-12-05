@@ -70,7 +70,11 @@ const STR = {
     colStart: "Start", colMarkDone: "Mark done", colReopen: "Reopen", changeOwner: "Change owner", moreOptions: "More options",
     remindWA: "Remind on WhatsApp", moveBack: "Move back to To do", deleteTaskBtn: "Delete task", overduePrefix: "Overdue",
     taskDeleted: "Task deleted", deleteTask: "Delete this task?", dueUpdated: "Due date updated", ownerUpdated: "Owner updated",
-    noTasksYet: "No tasks yet", tasksDone: "tasks done", emptyTodo: "Nothing waiting. Add a task above.", emptyDoing: "Tap Start on a task when you begin it.", emptyDone: "Finished tasks land here.",
+    noTasksYet: "No tasks yet", tasksDone: "tasks done",
+    emptyTodo: "Nothing here yet — add your first task in the bar above, or try a template when you create the board.",
+    emptyTodoFiltered: "No tasks waiting for this member. Untick “My tasks” to see everyone's.",
+    emptyDoing: "All quiet here. Tap Start on a task when you begin it — your group will see it move.",
+    emptyDone: "Nothing finished yet. When you complete a task, it lands here and the bar below fills up.",
     daysLeft: "days left", dayLeft: "day left", daysLate: "days late", daysToSubmit: "days to submit", dayToSubmit: "day to submit",
     dueTodayLbl: "due today", noBoards: "No boards yet. Create one, or open an invite link from your group chat.", copyThisLink: "Copy this link:",
     boardNotFound: "Group not found.", loadError: "Could not load the board. Check your connection and refresh.",
@@ -117,6 +121,7 @@ const STR = {
     labelTemplate: "Start from template", tplBlank: "Blank board — I'll add tasks myself",
     tplReport: "Written report", tplSlides: "Presentation + slides", tplLab: "Lab report", tplCase: "Case study", tplCode: "Programming project",
     recentActivity: "Recent activity", actEmpty: "Nothing yet. Things your group does will show up here.",
+    allDoneText: "All done — submit it and go makan.",
     act_created: 'added "{task}"', act_moved: 'moved "{task}"', act_done: 'finished "{task}" 🎉', act_reopened: 'reopened "{task}"',
     act_assigned: 'reassigned "{task}"', act_checked: 'checked "{task}" ({score}/100)', act_deleted: 'deleted a task', someone: "Someone",
   },
@@ -160,7 +165,11 @@ const STR = {
     colStart: "Mula", colMarkDone: "Tanda siap", colReopen: "Buka semula", changeOwner: "Tukar pemilik", moreOptions: "Lagi pilihan",
     remindWA: "Ingatkan di WhatsApp", moveBack: "Pindah balik ke Belum mula", deleteTaskBtn: "Padam tugasan", overduePrefix: "Lewat",
     taskDeleted: "Tugasan dipadam", deleteTask: "Padam tugasan ini?", dueUpdated: "Tarikh akhir dikemas kini", ownerUpdated: "Pemilik dikemas kini",
-    noTasksYet: "Belum ada tugasan", tasksDone: "tugasan siap", emptyTodo: "Tiada yang menunggu. Tambah tugasan di atas.", emptyDoing: "Tekan Mula bila anda mula buat tugasan.", emptyDone: "Tugasan siap berada di sini.",
+    noTasksYet: "Belum ada tugasan", tasksDone: "tugasan siap",
+    emptyTodo: "Belum ada apa-apa di sini — tambah tugasan pertama anda di bar atas, atau cuba templat semasa mencipta papan.",
+    emptyTodoFiltered: "Tiada tugasan menunggu untuk ahli ini. Nyah-tanda “Tugasan saya” untuk lihat semua.",
+    emptyDoing: "Sunyi di sini. Tekan Mula bila anda mula buat — kumpulan anda akan nampak ia bergerak.",
+    emptyDone: "Belum ada yang siap. Bila tugasan habis, ia berada di sini dan bar di bawah akan penuh.",
     daysLeft: "hari lagi", dayLeft: "hari lagi", daysLate: "hari lewat", daysToSubmit: "hari untuk hantar", dayToSubmit: "hari untuk hantar",
     dueTodayLbl: "hantar hari ini", noBoards: "Belum ada papan. Cipta satu, atau buka pautan jemputan dari grup chat anda.", copyThisLink: "Salin pautan ini:",
     boardNotFound: "Kumpulan tidak dijumpai.", loadError: "Tidak dapat muat papan. Semak sambungan anda dan muat semula.",
@@ -207,6 +216,7 @@ const STR = {
     labelTemplate: "Mula dengan templat", tplBlank: "Papan kosong — saya tambah tugasan sendiri",
     tplReport: "Laporan bertulis", tplSlides: "Persembahan + slaid", tplLab: "Laporan makmal", tplCase: "Kajian kes", tplCode: "Projek pengaturcaraan",
     recentActivity: "Aktiviti terkini", actEmpty: "Belum ada apa-apa. Perkara yang kumpulan anda buat akan muncul di sini.",
+    allDoneText: "Semua dah siap — hantar dan pergi makan.",
     act_created: 'tambah "{task}"', act_moved: 'pindah "{task}"', act_done: 'siapkan "{task}" 🎉', act_reopened: 'buka semula "{task}"',
     act_assigned: 'agih semula "{task}"', act_checked: 'semak "{task}" ({score}/100)', act_deleted: "padam satu tugasan", someone: "Seseorang",
   },
@@ -467,7 +477,7 @@ function render() {
           </details>
         </div>
       </article>`;
-    }).join("") || `<div class="empty">${st === "todo" ? t("emptyTodo") : st === "doing" ? t("emptyDoing") : t("emptyDone")}</div>`;
+    }).join("") || `<div class="empty">${st === "todo" ? (tasks.length ? t("emptyTodoFiltered") : t("emptyTodo")) : st === "doing" ? t("emptyDoing") : t("emptyDone")}</div>`;
   });
 
   const doneN = mine.filter((x) => x.status === "done").length;
@@ -489,7 +499,38 @@ function render() {
 // Board fully done? (banner added in the celebration round)
 function updateAllDone() {
   const allDone = tasks.length > 0 && tasks.every((x) => x.status === "done");
+  const bar = $("#allDoneBar");
+  if (!bar) return document.body.classList.toggle("allDone", allDone);
+  if (allDone) {
+    if (!bar.classList.contains("show")) {
+      bar.classList.add("show");
+      confetti(60);
+    }
+  } else bar.classList.remove("show");
   document.body.classList.toggle("allDone", allDone);
+}
+
+// Small pure-JS confetti burst from the top of an element (or screen top).
+const REDUCED = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+function confetti(n = 36, anchor) {
+  if (REDUCED()) return;
+  const host = anchor || document.body;
+  const r0 = anchor ? anchor.getBoundingClientRect() : { left: innerWidth / 2, top: 60, width: 0, height: 0 };
+  const colors = ["#FFE45C", "#E0475B", "#1F9D6B", "#2F5BD3", "#8B4BD6"];
+  for (let i = 0; i < n; i++) {
+    const p = document.createElement("i");
+    p.className = "confetti";
+    p.style.left = (r0.left + r0.width / 2 + (Math.random() * 60 - 30)) + "px";
+    p.style.top = (r0.top + r0.height / 2) + "px";
+    p.style.background = colors[i % colors.length];
+    const drift = Math.random() * 240 - 120;
+    const drop = 140 + Math.random() * 220;
+    p.style.setProperty("--drift", drift + "px");
+    p.style.setProperty("--drop", drop + "px");
+    p.style.animationDelay = (Math.random() * 0.15) + "s";
+    host.appendChild(p);
+    setTimeout(() => p.remove(), 1400);
+  }
 }
 
 function updateAlertBar() {
@@ -522,8 +563,10 @@ async function onBoardClick(e) {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.to) {
     try {
+      const card = b.closest("article.task");
       await updateDoc(doc(col(groupId, "tasks"), b.dataset.id), { status: b.dataset.to, updated_at: serverTimestamp(), updated_by: myOwner || null });
       toast(b.dataset.to === "done" ? t("markedDone") : b.dataset.to === "doing" ? t("movedDoing") : t("movedTodo"));
+      if (b.dataset.to === "done" && card) confetti(24, card);
       const task = tasks.find((x) => x.id === b.dataset.id);
       logActivity(b.dataset.to === "done" ? "done" : b.dataset.to === "doing" ? "moved" : "reopened", task?.title);
     } catch (err) { toast(t("moveErr")); }
