@@ -135,6 +135,7 @@ const STR = {
     meetFree: "free", meetNoOverlap: "No one has saved free slots yet. Be the first!",
     meetPickName: "Pick your name first (My tasks), then plan the meeting.", meetPropose: "Propose on WhatsApp",
     meetProposeL1: "Proposed", meetProposeMiss: "can't make it", meetAddCal: "Add to calendar",
+    icsExport: "Add deadlines to calendar", icsNone: "No task deadlines to export yet.", icsDone: "Calendar file downloaded: ",
   },
   bm: {
     guide: "Panduan", signIn: "Log masuk dengan Google", signOut: "Log keluar",
@@ -241,6 +242,7 @@ const STR = {
     meetFree: "lapang", meetNoOverlap: "Belum ada yang simpan masa lapang. Jadilah yang pertama!",
     meetPickName: "Pilih nama anda dahulu (Tugasan saya), kemudian rancang mesyuarat.", meetPropose: "Cadang di WhatsApp",
     meetProposeL1: "Dicadangkan", meetProposeMiss: "tak dapat hadir", meetAddCal: "Tambah ke kalendar",
+    icsExport: "Tambah tarikh akhir ke kalendar", icsNone: "Belum ada tarikh akhir tugasan untuk dieksport.", icsDone: "Fail kalendar dimuat turun: ",
   },
 };
 let lang = lsGet("gk_lang") === "bm" ? "bm" : "en";
@@ -1133,6 +1135,37 @@ $("#meetGrid").addEventListener("click", (e) => {
   cell.classList.toggle("on");
   cell.setAttribute("aria-pressed", String(!!meetMine[key]));
 });
+// ---------- .ics calendar export ----------
+// RFC 5545: escape text, fold is not required for our short lines.
+const icsEsc = (s) => String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+const icsStamp = (d) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, ""); // UTC basic format
+const icsDay = (isoDate) => {
+  // all-day event: DTSTART;VALUE=DATE=YYYYMMDD, one-day duration (next day as exclusive end)
+  const d = new Date(isoDate + "T00:00:00");
+  const pad = (n) => String(n).padStart(2, "0");
+  const next = new Date(d); next.setDate(next.getDate() + 1);
+  return `DTSTART;VALUE=DATE:${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}\nDTEND;VALUE=DATE:${next.getFullYear()}${pad(next.getMonth() + 1)}${pad(next.getDate())}`;
+};
+function exportIcs() {
+  const evs = [];
+  let seq = 0;
+  const uid = (s) => `${s}-${groupId}@groupkaki`;
+  for (const task of tasks) {
+    if (!task.deadline) continue;
+    const owner = members.find((m) => m.id === task.owner_id)?.name;
+    evs.push(`BEGIN:VEVENT\nUID:${uid(task.id)}\nDTSTAMP:${icsStamp(new Date())}\n${icsDay(task.deadline)}\nSUMMARY:${icsEsc(`${owner ? owner + ": " : ""}${task.title}`)}\nDESCRIPTION:${icsEsc(groupName)}\nEND:VEVENT`);
+    seq++;
+  }
+  if (groupMeta.due) evs.push(`BEGIN:VEVENT\nUID:${uid("due")}\nDTSTAMP:${icsStamp(new Date())}\n${icsDay(groupMeta.due)}\nSUMMARY:${icsEsc((lang === "bm" ? "HANTAR: " : "SUBMIT: ") + groupName)}\nDESCRIPTION:${icsEsc(groupName)}\nEND:VEVENT`);
+  if (!evs.length) { toast(t("icsNone")); return; }
+  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//GroupKaki//EN", "CALSCALE:GREGORIAN", ...evs, "END:VCALENDAR"].join("\r\n") + "\r\n";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar" }));
+  a.download = groupName.replace(/[\\/:*?"<>|]/g, "_") + "-deadlines.ics";
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast(`${t("icsDone")}${evs.length}`);
+}
 // ---------- Guide & setup checklist ----------
 let gIdx = 0;
 function showSlide(i) {
@@ -1479,6 +1512,7 @@ if (groupId) {
   $("#meetBtn").onclick = openMeet;
   $("#meetSave").onclick = saveMeet;
   $("#meetWA").onclick = proposeMeet;
+  $("#icsBtn").onclick = exportIcs;
   $("#kakiBtn").onclick = () => toggleKaki();
   $("#kakiClose").onclick = () => toggleKaki(false);
   $("#kakiForm").addEventListener("submit", (e) => { e.preventDefault(); const q = e.target.q.value.trim(); if (!q) return; e.target.reset(); askKaki(q); });
