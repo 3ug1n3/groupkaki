@@ -116,6 +116,9 @@ const STR = {
     installApp: "Install app", installDone: "GroupKaki installed 🎉",
     labelTemplate: "Start from template", tplBlank: "Blank board — I'll add tasks myself",
     tplReport: "Written report", tplSlides: "Presentation + slides", tplLab: "Lab report", tplCase: "Case study", tplCode: "Programming project",
+    recentActivity: "Recent activity", actEmpty: "Nothing yet. Things your group does will show up here.",
+    act_created: 'added "{task}"', act_moved: 'moved "{task}"', act_done: 'finished "{task}" 🎉', act_reopened: 'reopened "{task}"',
+    act_assigned: 'reassigned "{task}"', act_checked: 'checked "{task}" ({score}/100)', act_deleted: 'deleted a task', someone: "Someone",
   },
   bm: {
     guide: "Panduan", signIn: "Log masuk dengan Google", signOut: "Log keluar",
@@ -203,10 +206,17 @@ const STR = {
     installApp: "Pasang aplikasi", installDone: "GroupKaki dipasang 🎉",
     labelTemplate: "Mula dengan templat", tplBlank: "Papan kosong — saya tambah tugasan sendiri",
     tplReport: "Laporan bertulis", tplSlides: "Persembahan + slaid", tplLab: "Laporan makmal", tplCase: "Kajian kes", tplCode: "Projek pengaturcaraan",
+    recentActivity: "Aktiviti terkini", actEmpty: "Belum ada apa-apa. Perkara yang kumpulan anda buat akan muncul di sini.",
+    act_created: 'tambah "{task}"', act_moved: 'pindah "{task}"', act_done: 'siapkan "{task}" 🎉', act_reopened: 'buka semula "{task}"',
+    act_assigned: 'agih semula "{task}"', act_checked: 'semak "{task}" ({score}/100)', act_deleted: "padam satu tugasan", someone: "Seseorang",
   },
 };
 let lang = lsGet("gk_lang") === "bm" ? "bm" : "en";
-const t = (k) => STR[lang][k] ?? STR.en[k] ?? k;
+const t = (k, vars) => {
+  let s = STR[lang][k] ?? STR.en[k] ?? k;
+  if (vars) for (const [name, val] of Object.entries(vars)) s = s.replaceAll("{" + name + "}", String(val ?? ""));
+  return s;
+};
 function applyLang() {
   document.documentElement.lang = lang === "bm" ? "ms" : "en";
   document.querySelectorAll("[data-i18n]").forEach((el) => { const v = STR[lang][el.dataset.i18n]; if (v !== undefined) el.textContent = v; });
@@ -217,7 +227,7 @@ function applyLang() {
 }
 function setLang(l) {
   lang = l; lsSet("gk_lang", l); applyLang();
-  if (groupId) { render(); renderAiPreview(); updateMyTasksBtn(); }
+  if (groupId) { render(); renderAiPreview(); updateMyTasksBtn(); renderActivity(); }
   else showMyBoards();
 }
 
@@ -407,7 +417,13 @@ async function loadBoard() {
   // Live updates: everyone's board refreshes when anyone changes a task
   onSnapshot(query(col(groupId, "tasks"), orderBy("created_at")), (snap) => {
     tasks = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    render(); updateSetup();
+    render(); updateSetup(); updateAllDone();
+  });
+  // Live activity feed, newest first; trim docs beyond 30 to keep the collection small
+  onSnapshot(query(col(groupId, "activity"), orderBy("at", "desc")), (snap) => {
+    activity = snap.docs.map((d) => d.data());
+    renderActivity();
+    if (snap.docs.length > 30) snap.docs.slice(30).forEach((d) => deleteDoc(d.ref).catch(() => {}));
   });
 }
 
@@ -470,6 +486,12 @@ function render() {
 }
 
 // Deadline alert bar: overdue / due soon, not-done tasks only
+// Board fully done? (banner added in the celebration round)
+function updateAllDone() {
+  const allDone = tasks.length > 0 && tasks.every((x) => x.status === "done");
+  document.body.classList.toggle("allDone", allDone);
+}
+
 function updateAlertBar() {
   const mine = myOwner ? tasks.filter((x) => x.owner_id === myOwner) : tasks;
   const notDone = mine.filter((x) => x.status !== "done" && x.deadline);
@@ -492,7 +514,7 @@ async function addTask(e) {
   e.preventDefault();
   const f = new FormData(e.target);
   const row = { title: f.get("title"), owner_id: f.get("owner_id") || null, deadline: f.get("deadline") || null, status: "todo", created_at: now(), updated_at: serverTimestamp(), updated_by: myOwner || null };
-  try { await addDoc(col(groupId, "tasks"), row); e.target.reset(); toast(t("taskAdded")); }
+  try { await addDoc(col(groupId, "tasks"), row); e.target.reset(); toast(t("taskAdded")); logActivity("created", row.title); }
   catch (err) { alert(err.message); }
 }
 
@@ -502,10 +524,13 @@ async function onBoardClick(e) {
     try {
       await updateDoc(doc(col(groupId, "tasks"), b.dataset.id), { status: b.dataset.to, updated_at: serverTimestamp(), updated_by: myOwner || null });
       toast(b.dataset.to === "done" ? t("markedDone") : b.dataset.to === "doing" ? t("movedDoing") : t("movedTodo"));
+      const task = tasks.find((x) => x.id === b.dataset.id);
+      logActivity(b.dataset.to === "done" ? "done" : b.dataset.to === "doing" ? "moved" : "reopened", task?.title);
     } catch (err) { toast(t("moveErr")); }
   } else if (b.dataset.del) {
     if (!confirm(t("deleteTask"))) return;
-    try { await deleteDoc(doc(col(groupId, "tasks"), b.dataset.del)); toast(t("taskDeleted")); }
+    const victim = tasks.find((x) => x.id === b.dataset.del);
+    try { await deleteDoc(doc(col(groupId, "tasks"), b.dataset.del)); toast(t("taskDeleted")); logActivity("deleted", victim?.title); }
     catch (err) { toast(t("delErr")); }
   } else if (b.dataset.remind) {
     remind(tasks.find((x) => x.id === b.dataset.remind));
@@ -518,8 +543,10 @@ async function onBoardClick(e) {
 async function onBoardChange(e) {
   const el = e.target.closest(".edit"); if (!el) return;
   try {
+    const before = tasks.find((x) => x.id === el.dataset.id);
     await updateDoc(doc(col(groupId, "tasks"), el.dataset.id), { [el.dataset.field]: el.value || null, updated_at: serverTimestamp(), updated_by: myOwner || null });
     toast(el.dataset.field === "deadline" ? t("dueUpdated") : t("ownerUpdated"));
+    if (el.dataset.field === "owner_id" && before && before.owner_id !== (el.value || null)) logActivity("assigned", before.title);
   } catch (err) { toast(t("saveErr")); }
 }
 
@@ -678,6 +705,7 @@ async function runCheck() {
     $("#checkStatus").textContent = "";
     renderCheckResult(j);
     await updateDoc(doc(col(groupId, "tasks"), checkTaskId), { check_score: j.score, checked_at: now() });
+    logActivity("checked", task.title, { score: j.score });
     toast(t("checkSaved"));
   } catch (err) { $("#checkStatus").textContent = err.message; }
   finally { $("#checkGo").disabled = false; }
@@ -851,6 +879,26 @@ async function buildReport() {
     toast(t("reportDone"));
   } catch (err) { $("#reportStatus").textContent = err.message || t("reportSmoothFail"); }
   finally { $("#reportGo").disabled = false; }
+}
+// ---------- Recent activity feed ----------
+// verbs: created, moved, done, reopened, assigned, checked, deleted
+const actKey = () => "gk_activity_" + groupId;
+function logActivity(verb, taskTitle, extra) {
+  if (!groupId) return;
+  const actor = myOwner ? members.find((m) => m.id === myOwner)?.name : null;
+  const row = { who: actor || t("someone"), what: verb, task: taskTitle || "", at: now(), ...(extra || {}) };
+  addDoc(col(groupId, "activity"), row).catch(() => {}); // log must never break the main action
+}
+let activity = [];
+function renderActivity() {
+  const wrap = $("#activityList");
+  if (!wrap) return;
+  $(".acCount").textContent = activity.length ? String(activity.length) : "";
+  wrap.innerHTML = activity.slice(0, 15).map((a) => `<div class="acRow">
+      <span class="acWho">${esc(a.who)}</span>
+      <span class="acWhat">${t("act_" + a.what, a)}</span>
+      <span class="acWhen" title="${esc(a.at)}">${relWhen(new Date(a.at))}</span>
+    </div>`).join("") || `<div class="empty">${t("actEmpty")}</div>`;
 }
 // ---------- Guide & setup checklist ----------
 let gIdx = 0;
