@@ -12,6 +12,7 @@ const col = (...p) => collection(fdb, "groups", ...p);
 const now = () => new Date().toISOString();
 const $ = (s) => document.querySelector(s);
 const groupId = new URLSearchParams(location.search).get("g");
+const viewOnly = new URLSearchParams(location.search).get("view") === "1"; // read-only share for lecturers
 let members = [], tasks = [], aiTasks = [], groupName = "", groupMeta = {}, myOwner = null;
 
 const today = () => new Date(new Date().toDateString());
@@ -136,6 +137,7 @@ const STR = {
     meetPickName: "Pick your name first (My tasks), then plan the meeting.", meetPropose: "Propose on WhatsApp",
     meetProposeL1: "Proposed", meetProposeMiss: "can't make it", meetAddCal: "Add to calendar",
     icsExport: "Add deadlines to calendar", icsNone: "No task deadlines to export yet.", icsDone: "Calendar file downloaded: ",
+    viewShare: "Share view-only link", viewShareCopied: "View-only link copied — send this to your lecturer.", viewBadge: "View only",
   },
   bm: {
     guide: "Panduan", signIn: "Log masuk dengan Google", signOut: "Log keluar",
@@ -243,6 +245,7 @@ const STR = {
     meetPickName: "Pilih nama anda dahulu (Tugasan saya), kemudian rancang mesyuarat.", meetPropose: "Cadang di WhatsApp",
     meetProposeL1: "Dicadangkan", meetProposeMiss: "tak dapat hadir", meetAddCal: "Tambah ke kalendar",
     icsExport: "Tambah tarikh akhir ke kalendar", icsNone: "Belum ada tarikh akhir tugasan untuk dieksport.", icsDone: "Fail kalendar dimuat turun: ",
+    viewShare: "Kongsi pautan lihat-sahaja", viewShareCopied: "Pautan lihat-sahaja disalin — hantar kepada pensyarah anda.", viewBadge: "Lihat sahaja",
   },
 };
 let lang = lsGet("gk_lang") === "bm" ? "bm" : "en";
@@ -473,24 +476,24 @@ function render() {
       const late = d !== null && d < 0 && st !== "done";
       const soon = d !== null && d >= 0 && d <= 1 && st !== "done";
       const due = task.deadline ? `<span class="due ${late ? "late" : soon ? "soon" : ""}">${late ? t("overduePrefix") + " · " : ""}${fmtDate(task.deadline)}</span>` : "";
-      const main = st === "todo" ? `<button class="go" data-id="${task.id}" data-to="doing">${t("colStart")}</button>`
+      const main = viewOnly ? "" : st === "todo" ? `<button class="go" data-id="${task.id}" data-to="doing">${t("colStart")}</button>`
         : st === "doing" ? `<button class="go ok" data-id="${task.id}" data-to="done">${t("colMarkDone")}</button>`
         : `<button class="go ghost" data-id="${task.id}" data-to="doing">${t("colReopen")}</button>`;
       const m = mem(task.owner_id);
       const badge = task.check_score != null ? `<span class="score ${task.check_score >= 70 ? "ok" : task.check_score >= 40 ? "mid" : "low"}" title="${esc(task.checked_at || "")}">${task.check_score}</span>` : "";
       const cl = Array.isArray(task.checklist) ? task.checklist.filter((c) => c?.done).length : 0;
-      const clChip = Array.isArray(task.checklist) && task.checklist.length ? `<span class="clChip ${cl === task.checklist.length ? "ok" : ""}">${cl}/${task.checklist.length}</span>` : "";
+      const clChip = Array.isArray(task.checklist) && task.checklist.length ? `<span class="clChip ${viewOnly ? "" : "link"} ${cl === task.checklist.length ? "ok" : ""}">${cl}/${task.checklist.length}</span>` : "";
       return `<article class="task ${late ? "overdue" : ""}" data-id="${task.id}">
         <p>${esc(task.title)}${badge}${clChip}</p>
         <div class="tRow">
           <label class="owner">${avatar(m)}<span>${esc(m ? m.name : t("unassigned"))}</span>
-            <select class="edit" data-field="owner_id" data-id="${task.id}" aria-label="${t("changeOwner")}">
+            ${viewOnly ? "" : `<select class="edit" data-field="owner_id" data-id="${task.id}" aria-label="${t("changeOwner")}">
               <option value="">${t("unassigned")}</option>
               ${members.map((x) => `<option value="${x.id}" ${x.id === task.owner_id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}
-            </select></label>
+            </select>`}</label>
           ${due}
         </div>
-        <div class="tActions">
+        ${viewOnly ? "" : `<div class="tActions">
           ${main}
           <details class="more"><summary aria-label="${t("moreOptions")}">•••</summary>
             <div class="menu">
@@ -503,7 +506,7 @@ function render() {
               <button class="ghost danger" data-del="${task.id}">${t("deleteTaskBtn")}</button>
             </div>
           </details>
-        </div>
+        </div>`}
       </article>`;
     }).join("") || `<div class="empty">${st === "todo" ? (tasks.length ? t("emptyTodoFiltered") : t("emptyTodo")) : st === "doing" ? t("emptyDoing") : t("emptyDone")}</div>`;
   });
@@ -1494,10 +1497,22 @@ $("#signInBtn2").onclick = doSignIn;
 $("#signOutBtn").onclick = () => signOut(auth);
 if (groupId) {
   $("#boardView").classList.remove("hidden");
+  if (viewOnly) {
+    // Read-only share: hide everything that edits, generates or chats
+    ["#taskForm", "#myTasksBtn", "#digestBtn", "#meetBtn", "#reportBtn", "#icsBtn", "#aiBtn", "#kakiBtn", "#editBoardBtn", "#contribBtn", "#healthBtn", "#viewShareBtn"].forEach((s) => $(s)?.classList.add("hidden"));
+    document.body.classList.add("viewOnly");
+    $("#shareBtn").classList.add("hidden");
+    $("#viewBadge").classList.remove("hidden");
+  }
   $("#taskForm").addEventListener("submit", addTask);
   $(".board").addEventListener("click", onBoardClick);
   $(".board").addEventListener("change", onBoardChange);
   $("#shareBtn").onclick = copyInvite;
+  $("#viewShareBtn").onclick = async () => {
+    const url = location.origin + location.pathname + "?g=" + encodeURIComponent(groupId) + "&view=1";
+    try { await navigator.clipboard.writeText(url); toast(t("viewShareCopied")); }
+    catch { prompt(t("copyThisLink"), url); }
+  };
   $("#myTasksBtn").onclick = toggleMyTasks;
   const gotoFirstAlert = () => {
     const bar = $("#alertBar");
