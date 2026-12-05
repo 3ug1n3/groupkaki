@@ -1,17 +1,27 @@
 // Vercel serverless function: turns a brief or chat into tasks using the ILMU model.
-// Set these in Vercel > Project > Settings > Environment Variables:
-//   ILMU_API_URL  (chat-completions endpoint from your ILMUcode onboarding)
-//   ILMU_API_KEY
-//   ILMU_MODEL
-// Shared ILMU chat-completions call. messages: [{role, content}]. Returns the raw text reply.
+// Set ILMU_API_KEY in Vercel > Project > Settings > Environment Variables.
+// Optional: ILMU_API_URL (default https://api.ilmu.ai/anthropic), ILMU_MODEL (default ilmu-glm-5.3)
+
+// Shared ILMU call (Anthropic-compatible /v1/messages endpoint).
+// messages: [{role: "system"|"user"|"assistant", content}]. Returns the joined text reply.
 async function askILMU(messages, temperature = 0.2) {
-  const r = await fetch(process.env.ILMU_API_URL, {
+  const base = (process.env.ILMU_API_URL || "https://api.ilmu.ai/anthropic").replace(/\/$/, "");
+  const system = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n");
+  const body = {
+    model: process.env.ILMU_MODEL || "ilmu-glm-5.3",
+    max_tokens: 4000,
+    temperature,
+    messages: messages.filter((m) => m.role !== "system"),
+  };
+  if (system) body.system = system;
+  const r = await fetch(base + "/v1/messages", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.ILMU_API_KEY}` },
-    body: JSON.stringify({ model: process.env.ILMU_MODEL, messages, temperature }),
+    headers: { "Content-Type": "application/json", "x-api-key": process.env.ILMU_API_KEY, "anthropic-version": "2023-06-01" },
+    body: JSON.stringify(body),
   });
-  const j = await r.json();
-  return j.choices?.[0]?.message?.content || "";
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(JSON.stringify(j).slice(0, 200));
+  return (j.content || []).filter((c) => c.type === "text").map((c) => c.text).join("");
 }
 // Extract the first {...} JSON object from a model reply.
 const firstJSON = (out) => JSON.parse(out.slice(out.indexOf("{"), out.lastIndexOf("}") + 1));
@@ -35,6 +45,7 @@ Return ONLY JSON: {"assign":[{"task_id":"<id from the list>","owner":"<exact mem
     if (assign.length !== tasks.length) throw new Error("incomplete assignment");
     res.status(200).json({ assign });
   } catch (e) {
+    console.error(e);
     res.status(500).json({ error: "AI could not re-split. Falling back." });
   }
 }
@@ -57,6 +68,7 @@ ${JSON.stringify(board)}`;
     if (!out.trim()) throw new Error("empty");
     res.status(200).json({ answer: out.trim() });
   } catch (e) {
+    console.error(e);
     res.status(500).json({ error: lang === "bm" ? "Kaki tak dapat jawab sekarang. Cuba lagi." : "Kaki couldn't answer just now. Try again." });
   }
 }
@@ -89,6 +101,7 @@ Return ONLY JSON: {"score":<0-100>,"covered":["..."],"missing":["..."],"tips":["
       tips: Array.isArray(json.tips) ? json.tips.slice(0, 6) : [],
     });
   } catch (e) {
+    console.error(e);
     res.status(500).json({ error: "AI could not check that. Try again or shorten the text." });
   }
 }
@@ -110,6 +123,7 @@ Return ONLY JSON: {"message":"..."}`;
     if (!msg) throw new Error("empty");
     res.status(200).json({ message: msg });
   } catch (e) {
+    console.error(e);
     res.status(500).json({ error: "AI could not write that. Try again." });
   }
 }
@@ -159,16 +173,11 @@ INPUT:
 ${text}`;
 
   try {
-    const r = await fetch(process.env.ILMU_API_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.ILMU_API_KEY}` },
-      body: JSON.stringify({ model: process.env.ILMU_MODEL, messages: [{ role: "user", content: prompt }], temperature: 0.2 }),
-    });
-    const j = await r.json();
-    const out = j.choices?.[0]?.message?.content || "";
-    const json = JSON.parse(out.slice(out.indexOf("{"), out.lastIndexOf("}") + 1));
+    const out = await askILMU([{ role: "user", content: prompt }]);
+    const json = firstJSON(out);
     res.status(200).json({ tasks: json.tasks || [] });
   } catch (e) {
+    console.error(e);
     res.status(500).json({ error: "AI could not read that. Try again or shorten the text." });
   }
 }
