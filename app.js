@@ -124,6 +124,7 @@ const STR = {
     allDoneText: "All done — submit it and go makan.",
     act_created: 'added "{task}"', act_moved: 'moved "{task}"', act_done: 'finished "{task}" 🎉', act_reopened: 'reopened "{task}"',
     act_assigned: 'reassigned "{task}"', act_checked: 'checked "{task}" ({score}/100)', act_deleted: 'deleted a task', someone: "Someone",
+    reSplitAsking: "Asking the AI to share the tasks fairly…",
   },
   bm: {
     guide: "Panduan", signIn: "Log masuk dengan Google", signOut: "Log keluar",
@@ -219,6 +220,7 @@ const STR = {
     allDoneText: "Semua dah siap — hantar dan pergi makan.",
     act_created: 'tambah "{task}"', act_moved: 'pindah "{task}"', act_done: 'siapkan "{task}" 🎉', act_reopened: 'buka semula "{task}"',
     act_assigned: 'agih semula "{task}"', act_checked: 'semak "{task}" ({score}/100)', act_deleted: "padam satu tugasan", someone: "Seseorang",
+    reSplitAsking: "Meminta AI agihkan tugasan secara adil…",
   },
 };
 let lang = lsGet("gk_lang") === "bm" ? "bm" : "en";
@@ -497,17 +499,17 @@ function render() {
 
 // Deadline alert bar: overdue / due soon, not-done tasks only
 // Board fully done? (banner added in the celebration round)
+// Board fully done? Show the "Siap!" banner (and celebrate once).
 function updateAllDone() {
   const allDone = tasks.length > 0 && tasks.every((x) => x.status === "done");
   const bar = $("#allDoneBar");
-  if (!bar) return document.body.classList.toggle("allDone", allDone);
-  if (allDone) {
-    if (!bar.classList.contains("show")) {
-      bar.classList.add("show");
-      confetti(60);
-    }
-  } else bar.classList.remove("show");
-  document.body.classList.toggle("allDone", allDone);
+  if (!bar) return;
+  if (allDone && bar.classList.contains("hidden")) {
+    bar.classList.remove("hidden");
+    confetti(60);
+  } else if (!allDone && !bar.classList.contains("hidden")) {
+    bar.classList.add("hidden");
+  }
 }
 
 // Small pure-JS confetti burst from the top of an element (or screen top).
@@ -678,11 +680,12 @@ const validDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || "")) ? d : null;
 async function aiAdd() {
   const b = writeBatch(fdb);
   aiTasks.forEach((task, i) => {
-    const row = { title: task.title, owner_id: task.owner_id || null, deadline: validDate(task.deadline), status: "todo", created_at: new Date(Date.now() + i).toISOString() };
+    const row = { title: task.title, owner_id: task.owner_id || null, deadline: validDate(task.deadline), status: "todo", created_at: new Date(Date.now() + i).toISOString(), updated_at: serverTimestamp(), updated_by: myOwner || null };
     b.set(doc(col(groupId, "tasks")), row);
   });
   try { await b.commit(); } catch (err) { return alert(err.message); }
   $("#aiDialog").close(); toast(`${aiTasks.length} ${t("splitAdded")}`);
+  aiTasks.forEach((task) => logActivity("created", task.title));
   aiTasks = []; aiFileText = ""; $("#aiText").value = ""; $("#aiPreview").innerHTML = ""; $("#aiStatus").textContent = "";
   $("#drop").classList.remove("has"); $("#dropTitle").textContent = t("dropTitle"); $("#dropSub").textContent = t("dropSub");
 }
@@ -886,7 +889,7 @@ async function buildReport() {
   let smooth = null;
   try {
     if ($("#reportSmooth").checked) smooth = await fetchSmoothBits();
-    const docx = await import("https://cdn.jsdelivr.net/npm/docx@9.0.2/build/index.browser.min.js/+esm");
+    const docx = await import("https://cdn.jsdelivr.net/npm/docx@9/+esm");
     const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, Table, TableRow, TableCell, WidthType } = docx;
     const children = [
       new Paragraph({ text: groupName, heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER }),
@@ -925,7 +928,6 @@ async function buildReport() {
 }
 // ---------- Recent activity feed ----------
 // verbs: created, moved, done, reopened, assigned, checked, deleted
-const actKey = () => "gk_activity_" + groupId;
 function logActivity(verb, taskTitle, extra) {
   if (!groupId) return;
   const actor = myOwner ? members.find((m) => m.id === myOwner)?.name : null;
@@ -939,8 +941,8 @@ function renderActivity() {
   $(".acCount").textContent = activity.length ? String(activity.length) : "";
   wrap.innerHTML = activity.slice(0, 15).map((a) => `<div class="acRow">
       <span class="acWho">${esc(a.who)}</span>
-      <span class="acWhat">${t("act_" + a.what, a)}</span>
-      <span class="acWhen" title="${esc(a.at)}">${relWhen(new Date(a.at))}</span>
+      <span class="acWhat">${esc(t("act_" + a.what, a))}</span>
+      <span class="acWhen" title="${esc(a.at)}">${esc(relWhen(new Date(a.at)))}</span>
     </div>`).join("") || `<div class="empty">${t("actEmpty")}</div>`;
 }
 // ---------- Guide & setup checklist ----------
@@ -1178,7 +1180,7 @@ async function saveBoardEdits() {
 let reSplitTasks = [], reSplitMembers = [];
 async function openReSplit(orphans, keptMembers, addedNames) {
   reSplitTasks = orphans.map((x) => ({ ...x, newOwner: null }));
-  $("#reSplitStatus").textContent = t("digestAsk");
+  $("#reSplitStatus").textContent = t("reSplitAsking");
   $("#reSplitSave").classList.add("hidden");
   $("#reSplitPreview").innerHTML = "";
   $("#reSplitDialog").showModal();

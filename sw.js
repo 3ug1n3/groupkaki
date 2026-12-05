@@ -22,7 +22,9 @@ const NEVER = [
 
 self.addEventListener("install", (e) => {
   e.waitUntil(
-    caches.open("gk-shell-v1").then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())
+    caches.open("gk-shell-v1")
+      .then((c) => Promise.allSettled(SHELL.map((f) => c.add(f)))) // one 404 must not fail the whole install
+      .then(() => self.skipWaiting())
   );
 });
 
