@@ -20,6 +20,7 @@
     <a href="./" class="logo"><span class="logoMark" aria-hidden="true">GK</span>Group<b>Kaki</b></a>
     <div id="authBox">
       <button id="installBtn" class="ghost small hidden" data-i18n="installApp">Install app</button>
+      <button id="themeBtn" class="ghost small" aria-label="Dark mode" data-i18n-aria="darkMode" title="Dark mode">🌙</button>
       <button id="langBtn" class="ghost small" title="English / Bahasa Melayu">BM</button>
       <button id="guideBtn" class="ghost small" aria-haspopup="dialog" data-i18n="guide">Guide</button>
       <button id="signInBtn" class="ghost small hidden" data-i18n="signIn">Sign in with Google</button>
@@ -367,6 +368,14 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
 
+  <script>
+    // apply saved theme before first paint (localStorage, else prefers-color-scheme)
+    try {
+      var saved = localStorage.getItem("gk_theme");
+      var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+      if (dark) document.documentElement.setAttribute("data-theme", "dark");
+    } catch (e) {}
+  </script>
   <script src="config.js"></script>
   <script type="module" src="app.js"></script>
 </body>

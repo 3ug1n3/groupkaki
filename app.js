@@ -138,6 +138,7 @@ const STR = {
     meetProposeL1: "Proposed", meetProposeMiss: "can't make it", meetAddCal: "Add to calendar",
     icsExport: "Add deadlines to calendar", icsNone: "No task deadlines to export yet.", icsDone: "Calendar file downloaded: ",
     viewShare: "Share view-only link", viewShareCopied: "View-only link copied — send this to your lecturer.", viewBadge: "View only",
+    darkMode: "Dark mode",
   },
   bm: {
     guide: "Panduan", signIn: "Log masuk dengan Google", signOut: "Log keluar",
@@ -246,6 +247,7 @@ const STR = {
     meetProposeL1: "Dicadangkan", meetProposeMiss: "tak dapat hadir", meetAddCal: "Tambah ke kalendar",
     icsExport: "Tambah tarikh akhir ke kalendar", icsNone: "Belum ada tarikh akhir tugasan untuk dieksport.", icsDone: "Fail kalendar dimuat turun: ",
     viewShare: "Kongsi pautan lihat-sahaja", viewShareCopied: "Pautan lihat-sahaja disalin — hantar kepada pensyarah anda.", viewBadge: "Lihat sahaja",
+    darkMode: "Mod gelap",
   },
 };
 let lang = lsGet("gk_lang") === "bm" ? "bm" : "en";
@@ -1489,9 +1491,23 @@ if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
 }
 
+// ---------- Dark mode ----------
+function currentTheme() {
+  const saved = lsGet("gk_theme");
+  return saved === "dark" || saved === "light" ? saved
+    : window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+function applyTheme() {
+  document.documentElement.setAttribute("data-theme", currentTheme());
+  const btn = $("#themeBtn");
+  if (btn) btn.textContent = currentTheme() === "dark" ? "☀️" : "🌙";
+}
+$("#themeBtn").onclick = () => { lsSet("gk_theme", currentTheme() === "dark" ? "light" : "dark"); applyTheme(); };
+
 // ---------- Start ----------
 $("#langBtn").onclick = () => setLang(lang === "bm" ? "en" : "bm");
 applyLang();
+applyTheme();
 $("#signInBtn").onclick = doSignIn;
 $("#signInBtn2").onclick = doSignIn;
 $("#signOutBtn").onclick = () => signOut(auth);
