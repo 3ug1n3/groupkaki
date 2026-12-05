@@ -239,6 +239,18 @@
     </form>
   </dialog>
 
+  <dialog id="checklistDialog">
+    <form method="dialog">
+      <h2 id="checklistTitle"></h2>
+      <p id="checklistStatus" class="hint"></p>
+      <div id="checklistBody"></div>
+      <menu>
+        <button value="cancel" class="ghost" data-i18n="close">Close</button>
+        <button id="checklistRedo" type="button" class="ghost small" data-i18n="checklistRedo">Ask AI again</button>
+      </menu>
+    </form>
+  </dialog>
+
   <dialog id="healthDialog">
     <form method="dialog">
       <h2 data-i18n="teamHealth">Team health</h2>

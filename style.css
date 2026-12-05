@@ -209,6 +209,17 @@ dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:16px 
 #toast{position:fixed;left:50%;bottom:24px;z-index:50;transform:translate(-50%,20px);opacity:0;pointer-events:none;background:var(--ink);color:#fff;
   font-weight:700;font-size:14px;padding:12px 18px;border-radius:999px;box-shadow:0 12px 30px -10px #1B2A4A99;transition:opacity .2s,transform .2s}
 
+/* ---------- Task checklist ---------- */
+.clChip{display:inline-grid;place-items:center;min-width:34px;height:22px;padding:0 6px;margin-left:8px;border-radius:999px;
+  font:700 12px/1 var(--body);background:#EEF3F9;color:var(--ink2);cursor:pointer;flex:none}
+.clChip.ok{background:#DFF4E9;color:#16724C}
+.clRow{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--rule);font-weight:700;font-size:14px;margin:0;cursor:pointer}
+.clRow:first-child{border-top:0}
+.clRow input{width:18px;height:18px;margin:0;accent-color:var(--ink);flex:none}
+.clRow span{flex:1}
+.clRow span.done{color:var(--ink3);text-decoration:line-through;text-decoration-color:var(--done);text-decoration-thickness:2px}
+#checklistBody{max-height:44vh;overflow:auto}
+
 /* ---------- Celebration ---------- */
 .allDoneBar{display:flex;align-items:center;justify-content:center;gap:12px;background:var(--done);color:#fff;border-radius:var(--r-md);
   padding:14px 18px;margin-bottom:16px;font-weight:700;font-size:16px}

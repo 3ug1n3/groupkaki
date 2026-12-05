@@ -125,6 +125,9 @@ const STR = {
     act_created: 'added "{task}"', act_moved: 'moved "{task}"', act_done: 'finished "{task}" 🎉', act_reopened: 'reopened "{task}"',
     act_assigned: 'reassigned "{task}"', act_checked: 'checked "{task}" ({score}/100)', act_deleted: 'deleted a task', someone: "Someone",
     reSplitAsking: "Asking the AI to share the tasks fairly…",
+    breakItDown: "Break it down", checklistOpen: "Checklist", checklistAsking: "Asking the AI for the sub-steps…",
+    checklistReady: "Checklist added to the task", checklistNone: "No checklist yet.",
+    checklistAllDone: "All sub-steps done — nice!", checklistRedo: "Ask AI again",
   },
   bm: {
     guide: "Panduan", signIn: "Log masuk dengan Google", signOut: "Log keluar",
@@ -221,6 +224,9 @@ const STR = {
     act_created: 'tambah "{task}"', act_moved: 'pindah "{task}"', act_done: 'siapkan "{task}" 🎉', act_reopened: 'buka semula "{task}"',
     act_assigned: 'agih semula "{task}"', act_checked: 'semak "{task}" ({score}/100)', act_deleted: "padam satu tugasan", someone: "Seseorang",
     reSplitAsking: "Meminta AI agihkan tugasan secara adil…",
+    breakItDown: "Pecahkan langkah", checklistOpen: "Senarai semak", checklistAsking: "Meminta AI untuk langkah-langkah kecil…",
+    checklistReady: "Senarai semak ditambah pada tugasan", checklistNone: "Belum ada senarai semak.",
+    checklistAllDone: "Semua langkah siap — bagus!", checklistRedo: "Minta AI lagi",
   },
 };
 let lang = lsGet("gk_lang") === "bm" ? "bm" : "en";
@@ -456,8 +462,10 @@ function render() {
         : `<button class="go ghost" data-id="${task.id}" data-to="doing">${t("colReopen")}</button>`;
       const m = mem(task.owner_id);
       const badge = task.check_score != null ? `<span class="score ${task.check_score >= 70 ? "ok" : task.check_score >= 40 ? "mid" : "low"}" title="${esc(task.checked_at || "")}">${task.check_score}</span>` : "";
+      const cl = Array.isArray(task.checklist) ? task.checklist.filter((c) => c?.done).length : 0;
+      const clChip = Array.isArray(task.checklist) && task.checklist.length ? `<span class="clChip ${cl === task.checklist.length ? "ok" : ""}">${cl}/${task.checklist.length}</span>` : "";
       return `<article class="task ${late ? "overdue" : ""}" data-id="${task.id}">
-        <p>${esc(task.title)}${badge}</p>
+        <p>${esc(task.title)}${badge}${clChip}</p>
         <div class="tRow">
           <label class="owner">${avatar(m)}<span>${esc(m ? m.name : t("unassigned"))}</span>
             <select class="edit" data-field="owner_id" data-id="${task.id}" aria-label="${t("changeOwner")}">
@@ -474,6 +482,8 @@ function render() {
               ${st !== "done" && task.owner_id ? `<button class="ghost" data-remind="${task.id}">${t("remindWA")}</button>` : ""}
               ${st === "doing" ? `<button class="ghost" data-id="${task.id}" data-to="todo">${t("moveBack")}</button>` : ""}
               <button class="ghost" data-check="${task.id}">${t("checkMyWork")}</button>
+              <button class="ghost" data-breakdown="${task.id}">${t("breakItDown")}</button>
+              ${task.checklist?.length ? `<button class="ghost" data-cl="${task.id}">${t("checklistOpen")}</button>` : ""}
               <button class="ghost danger" data-del="${task.id}">${t("deleteTaskBtn")}</button>
             </div>
           </details>
@@ -562,6 +572,8 @@ async function addTask(e) {
 }
 
 async function onBoardClick(e) {
+  const chip = e.target.closest(".clChip");
+  if (chip) { const card = chip.closest("article.task"); if (card) { openChecklist(card.dataset.id, false); return; } }
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.to) {
     try {
@@ -581,6 +593,10 @@ async function onBoardClick(e) {
     remind(tasks.find((x) => x.id === b.dataset.remind));
   } else if (b.dataset.check) {
     openCheck(b.dataset.check);
+  } else if (b.dataset.breakdown) {
+    openChecklist(b.dataset.breakdown, true);
+  } else if (b.dataset.cl) {
+    openChecklist(b.dataset.cl, false);
   }
 }
 
@@ -944,6 +960,57 @@ function renderActivity() {
       <span class="acWhat">${esc(t("act_" + a.what, a))}</span>
       <span class="acWhen" title="${esc(a.at)}">${esc(relWhen(new Date(a.at)))}</span>
     </div>`).join("") || `<div class="empty">${t("actEmpty")}</div>`;
+}
+// ---------- AI checklist per task ----------
+let clTaskId = null;
+function renderChecklist(items) {
+  $("#checklistBody").innerHTML = (items || []).map((c, i) => `<label class="clRow">
+      <input type="checkbox" data-cl-i="${i}" ${c.done ? "checked" : ""} />
+      <span class="${c.done ? "done" : ""}">${esc(c.text)}</span>
+    </label>`).join("") || `<div class="empty">${t("checklistNone")}</div>`;
+}
+async function openChecklist(taskId, regen) {
+  const task = tasks.find((x) => x.id === taskId);
+  if (!task) return;
+  clTaskId = taskId;
+  $("#checklistTitle").textContent = task.title;
+  $("#checklistStatus").textContent = "";
+  if (!task.checklist?.length || regen) {
+    $("#checklistBody").innerHTML = `<div class="empty">${t("checklistAsking")}</div>`;
+    $("#checklistDialog").showModal();
+    $("#checklistRedo").disabled = true;
+    try {
+      const r = await fetch("/api/breakdown", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "subtasks", task: { title: task.title, deadline: task.deadline || null }, brief: groupMeta.brief_text || "", lang }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || t("aiError"));
+      const items = j.steps.map((text) => ({ text, done: false }));
+      await updateDoc(doc(col(groupId, "tasks"), taskId), { checklist: items, updated_at: serverTimestamp(), updated_by: myOwner || null });
+      task.checklist = items;
+      toast(t("checklistReady"));
+    } catch (err) {
+      $("#checklistStatus").textContent = err.message;
+      return;
+    } finally { $("#checklistRedo").disabled = false; }
+  } else $("#checklistDialog").showModal();
+  renderChecklist(task.checklist);
+}
+async function toggleChecklistItem(i, checked) {
+  const task = tasks.find((x) => x.id === clTaskId);
+  if (!task?.checklist?.[i]) return;
+  task.checklist[i].done = checked;
+  try {
+    await updateDoc(doc(col(groupId, "tasks"), clTaskId), { checklist: task.checklist, updated_at: serverTimestamp(), updated_by: myOwner || null });
+    if (checked && task.checklist.every((c) => c.done)) {
+      toast(t("checklistAllDone"));
+      if (clTaskId) {
+        const btn = document.querySelector(`button[data-cl="${clTaskId}"]`) || document.querySelector(`article.task[data-id="${clTaskId}"]`);
+        confetti(20, btn || undefined);
+      }
+    }
+  } catch (err) { toast(t("saveErr")); task.checklist[i].done = !checked; renderChecklist(task.checklist); }
 }
 // ---------- Guide & setup checklist ----------
 let gIdx = 0;
@@ -1317,6 +1384,11 @@ if (groupId) {
   }));
   $("#checkGo").onclick = runCheck;
   $("#checkSavePart").onclick = saveMyPart;
+  $("#checklistRedo").onclick = () => openChecklist(clTaskId, true);
+  $("#checklistBody").addEventListener("change", (e) => {
+    const el = e.target.closest("[data-cl-i]"); if (!el) return;
+    toggleChecklistItem(+el.dataset.clI, el.checked);
+  });
   $("#reportBtn").onclick = openReport;
   $("#reportGo").onclick = buildReport;
   $("#checkFile").addEventListener("change", (e) => onCheckFilePicked(e.target.files[0]));

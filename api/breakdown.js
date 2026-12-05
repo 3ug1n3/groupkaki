@@ -160,6 +160,32 @@ Return ONLY JSON: {"intro":"...","transitions":[{"after":<index of the part star
   }
 }
 
+// mode:"subtasks" — break ONE task into 3-6 concrete sub-steps, informed by the assignment brief.
+async function subtasks(req, res, task, brief, lang) {
+  const prompt = `You break down a single task from a Malaysian university group assignment into concrete sub-steps.
+Language for every sub-step: ${lang === "bm" ? "Bahasa Melayu" : "English"}.
+Assignment brief (may be partial):
+${(brief || "(not provided)").slice(0, 8000)}
+The task: "${task.title}"${task.deadline ? ` (deadline ${task.deadline})` : ""}
+1. Give 3-6 sub-steps that are concrete actions (each doable in one sitting), ordered sensibly.
+2. Keep each sub-step under 10 words. No numbering inside the text.
+3. Sub-steps must serve ONLY this task, not the whole assignment.
+Return ONLY JSON: {"steps":["...","..."]}`;
+
+  try {
+    const out = await askILMU([{ role: "user", content: prompt }], 0.3);
+    const steps = (firstJSON(out).steps || [])
+      .map((s) => String(s || "").trim().replace(/^\d+[.)]\s*/, ""))
+      .filter(Boolean)
+      .slice(0, 6);
+    if (steps.length < 3) throw new Error("too few steps");
+    res.status(200).json({ steps });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "AI could not break that down. Try again." });
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
   const { mode } = req.body || {};
@@ -192,6 +218,12 @@ export default async function handler(req, res) {
     const { board, parts = [], lang = "en" } = req.body || {};
     if (!parts.length) return res.status(400).json({ error: "No parts" });
     return mergeParts(req, res, board, parts, lang);
+  }
+
+  if (mode === "subtasks") {
+    const { task, brief, lang = "en" } = req.body || {};
+    if (!task?.title) return res.status(400).json({ error: "No task" });
+    return subtasks(req, res, task, brief, lang);
   }
 
   const { text, members = [], today } = req.body || {};
