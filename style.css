@@ -20,6 +20,7 @@ h1,h2{font-family:var(--display);letter-spacing:-.02em}
 .logo b{font-weight:800;background:linear-gradient(transparent 58%,var(--hl) 58% 94%,transparent 94%)}
 .logoMark{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--ink);color:var(--hl);font-size:13px;letter-spacing:0}
 #userBox{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700}
+#installBtn{border-color:var(--hl);background:var(--hl-soft)}
 #userPic{width:30px;height:30px;border-radius:50%;object-fit:cover}
 
 main{max-width:1120px;margin:0 auto;padding:clamp(16px,3vw,32px) clamp(14px,3vw,28px) 64px}

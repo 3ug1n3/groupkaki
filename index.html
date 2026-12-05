@@ -9,12 +9,17 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#1B2A4A" />
 </head>
 <body>
   <header class="top">
     <a href="./" class="logo"><span class="logoMark" aria-hidden="true">GK</span>Group<b>Kaki</b></a>
     <div id="authBox">
+      <button id="installBtn" class="ghost small hidden" data-i18n="installApp">Install app</button>
       <button id="langBtn" class="ghost small" title="English / Bahasa Melayu">BM</button>
       <button id="guideBtn" class="ghost small" aria-haspopup="dialog" data-i18n="guide">Guide</button>
       <button id="signInBtn" class="ghost small hidden" data-i18n="signIn">Sign in with Google</button>

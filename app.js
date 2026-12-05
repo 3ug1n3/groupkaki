@@ -113,6 +113,7 @@ const STR = {
     reportSmoothFail: "AI transitions skipped (report still builds).", reportDone: "Report downloaded",
     reportContents: "Contents", reportAppendix: "Appendix: Contribution", due: "Due date",
     reportColMember: "Member", reportColTasks: "Tasks assigned", reportColDone: "Tasks done",
+    installApp: "Install app", installDone: "GroupKaki installed 🎉",
   },
   bm: {
     guide: "Panduan", signIn: "Log masuk dengan Google", signOut: "Log keluar",
@@ -197,6 +198,7 @@ const STR = {
     reportSmoothFail: "Peralihan AI dilangkau (laporan tetap dibina).", reportDone: "Laporan dimuat turun",
     reportContents: "Kandungan", reportAppendix: "Lampiran: Sumbangan", due: "Tarikh akhir",
     reportColMember: "Ahli", reportColTasks: "Tugasan diberi", reportColDone: "Tugasan siap",
+    installApp: "Pasang aplikasi", installDone: "GroupKaki dipasang 🎉",
   },
 };
 let lang = lsGet("gk_lang") === "bm" ? "bm" : "en";
@@ -1068,6 +1070,26 @@ async function saveReSplit() {
   $("#reSplitDialog").close();
   toast(t("tasksReassigned"));
   location.reload();
+}
+
+// ---------- Install as app (PWA) ----------
+let deferredPrompt = null;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  $("#installBtn").classList.remove("hidden");
+});
+$("#installBtn").onclick = async () => {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  const { outcome } = await deferredPrompt.userChoice;
+  if (outcome === "accepted") toast(t("installDone"));
+  deferredPrompt = null;
+  $("#installBtn").classList.add("hidden");
+};
+window.addEventListener("appinstalled", () => { deferredPrompt = null; $("#installBtn").classList.add("hidden"); });
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
 }
 
 // ---------- Start ----------
