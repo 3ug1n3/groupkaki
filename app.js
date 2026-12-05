@@ -96,6 +96,12 @@ const STR = {
     boardSetupDone: "Board is all set up 🎉", inviteCopied: "Invite link copied. Paste it in your group chat.",
     kakiTitle: "Ask Kaki", kakiHello: "Hai! I'm Kaki 👋 Ask me anything about this board.", kakiAskPh: "Ask Kaki anything…", kakiSend: "Send",
     kakiErr: "Kaki couldn't answer just now. Try again.", kakiChip1: "What should I do next?", kakiChip2: "Who is behind?", kakiChip3: "What's due this week?",
+    checkMyWork: "Check my work", checkTitle: "Check my work",
+    checkDropTitle: "Choose your part (PDF, Word or text)", checkDropSub: "PDF, Word (.docx) or text · or drag it here",
+    checkPasteAlt: "No brief saved — paste the requirements instead", checkBriefPh: "Paste the assignment requirements / marking rubric…",
+    checkGo: "Check against the task", checkNeedWork: "Upload your part first (or at least 40 characters of text).",
+    checkReading: "Reading your work and checking it against the task…", checkScoreLbl: "coverage score",
+    checkCovered: "Covered", checkMissing: "Still missing", checkTips: "Tips to improve", checkSaved: "Check saved to the task",
   },
   bm: {
     guide: "Panduan", signIn: "Log masuk dengan Google", signOut: "Log keluar",
@@ -163,6 +169,12 @@ const STR = {
     boardSetupDone: "Papan dah sedia sepenuhnya 🎉", inviteCopied: "Pautan jemputan disalin. Tampal dalam grup chat anda.",
     kakiTitle: "Tanya Kaki", kakiHello: "Hai! Saya Kaki 👋 Tanya apa-apa tentang papan ini.", kakiAskPh: "Tanya Kaki apa-apa…", kakiSend: "Hantar",
     kakiErr: "Kaki tak dapat jawab sekarang. Cuba lagi.", kakiChip1: "Apa patut saya buat seterusnya?", kakiChip2: "Siapa lagi ketinggalan?", kakiChip3: "Apa perlu hantar minggu ini?",
+    checkMyWork: "Semak kerja saya", checkTitle: "Semak kerja saya",
+    checkDropTitle: "Pilih bahagian anda (PDF, Word atau teks)", checkDropSub: "PDF, Word (.docx) atau teks · atau seret ke sini",
+    checkPasteAlt: "Tiada soalan tugasan disimpan — tampal kehendak tugasan di sini", checkBriefPh: "Tampal kehendak tugasan / rubrik pemarkahan…",
+    checkGo: "Semak dengan tugasan", checkNeedWork: "Muat naik bahagian anda dahulu (atau sekurang-kurangnya 40 aksara teks).",
+    checkReading: "Membaca kerja anda dan menyemak dengan tugasan…", checkScoreLbl: "skor liputan",
+    checkCovered: "Dah lengkap", checkMissing: "Masih kurang", checkTips: "Cara untuk baik pulih", checkSaved: "Semakan disimpan pada tugasan",
   },
 };
 let lang = lsGet("gk_lang") === "bm" ? "bm" : "en";
@@ -283,7 +295,7 @@ async function loadBoard() {
   $("#avatars").innerHTML = members.map(avatar).join("");
   $("#ownerSelect").innerHTML = `<option value="">Unassigned</option>` +
     members.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
-  groupName = g.name; groupMeta = { subject: g.subject, due: g.due_date };
+  groupName = g.name; groupMeta = { subject: g.subject, due: g.due_date, brief_text: g.brief_text || "" };
   const savedMe = lsGet(meKey());
   myOwner = savedMe && members.some((x) => x.id === savedMe) ? savedMe : null;
   updateMyTasksBtn();
@@ -311,8 +323,9 @@ function render() {
         : st === "doing" ? `<button class="go ok" data-id="${task.id}" data-to="done">${t("colMarkDone")}</button>`
         : `<button class="go ghost" data-id="${task.id}" data-to="doing">${t("colReopen")}</button>`;
       const m = mem(task.owner_id);
+      const badge = task.check_score != null ? `<span class="score ${task.check_score >= 70 ? "ok" : task.check_score >= 40 ? "mid" : "low"}" title="${esc(task.checked_at || "")}">${task.check_score}</span>` : "";
       return `<article class="task ${late ? "overdue" : ""}" data-id="${task.id}">
-        <p>${esc(task.title)}</p>
+        <p>${esc(task.title)}${badge}</p>
         <div class="tRow">
           <label class="owner">${avatar(m)}<span>${esc(m ? m.name : t("unassigned"))}</span>
             <select class="edit" data-field="owner_id" data-id="${task.id}" aria-label="${t("changeOwner")}">
@@ -328,6 +341,7 @@ function render() {
               <label>${t("labelDue")}<input class="edit" type="date" data-field="deadline" data-id="${task.id}" value="${esc(task.deadline || "")}" /></label>
               ${st !== "done" && task.owner_id ? `<button class="ghost" data-remind="${task.id}">${t("remindWA")}</button>` : ""}
               ${st === "doing" ? `<button class="ghost" data-id="${task.id}" data-to="todo">${t("moveBack")}</button>` : ""}
+              <button class="ghost" data-check="${task.id}">${t("checkMyWork")}</button>
               <button class="ghost danger" data-del="${task.id}">${t("deleteTaskBtn")}</button>
             </div>
           </details>
@@ -391,6 +405,8 @@ async function onBoardClick(e) {
     catch (err) { toast(t("delErr")); }
   } else if (b.dataset.remind) {
     remind(tasks.find((x) => x.id === b.dataset.remind));
+  } else if (b.dataset.check) {
+    openCheck(b.dataset.check);
   }
 }
 
@@ -471,6 +487,8 @@ async function aiGenerate() {
     renderAiPreview();
     $("#aiStatus").textContent = aiTasks.length ? `${aiTasks.length} ${t("aiStatusShared")} ${members.length} ${t("membersWord")}` : t("aiStatusNo");
     $("#aiAdd").classList.toggle("hidden", !aiTasks.length);
+    // Remember the brief so "Check my work" can compare submissions against it
+    try { await updateDoc(doc(fdb, "groups", groupId), { brief_text: text.slice(0, 24000) }); } catch {}
   } catch (err) { $("#aiStatus").textContent = err.message; }
   finally { $("#aiGo").disabled = false; }
 }
@@ -495,6 +513,69 @@ async function aiAdd() {
   $("#drop").classList.remove("has"); $("#dropTitle").textContent = t("dropTitle"); $("#dropSub").textContent = t("dropSub");
 }
 
+// ---------- AI work checker ----------
+let checkTaskId = null, checkWorkText = "";
+function openCheck(taskId) {
+  const task = tasks.find((x) => x.id === taskId);
+  if (!task) return;
+  checkTaskId = taskId; checkWorkText = "";
+  $("#checkTask").textContent = `"${task.title}"`;
+  $("#checkResult").innerHTML = ""; $("#checkStatus").textContent = "";
+  $("#checkDrop").classList.remove("has");
+  $("#checkDropTitle").textContent = t("checkDropTitle");
+  $("#checkDropSub").textContent = t("checkDropSub");
+  $("#checkPasteWrap").hidden = !!groupMeta.brief_text;
+  $("#checkGo").disabled = false;
+  $("#checkDialog").showModal();
+}
+async function onCheckFilePicked(file) {
+  if (!file) return;
+  $("#checkDropTitle").textContent = t("readingFile") + " " + file.name + "…";
+  try {
+    checkWorkText = (await readFile(file)).replace(/\s+\n/g, "\n").trim();
+    if (checkWorkText.length < 40) throw new Error(t("aiNoText"));
+    $("#checkDrop").classList.add("has");
+    $("#checkDropTitle").textContent = file.name;
+    $("#checkDropSub").textContent = `${checkWorkText.split(/\s+/).length} ${t("aiWords")}`;
+  } catch (err) {
+    checkWorkText = "";
+    $("#checkDrop").classList.remove("has");
+    $("#checkDropTitle").textContent = t("checkDropTitle");
+    $("#checkDropSub").textContent = err.message;
+  }
+}
+async function runCheck() {
+  const task = tasks.find((x) => x.id === checkTaskId);
+  if (!task) return;
+  const work = checkWorkText || "";
+  const brief = groupMeta.brief_text || $("#checkBriefText").value.trim();
+  if (!work && !brief) { $("#checkStatus").textContent = t("checkNeedWork"); return; }
+  if (work.length < 40) { $("#checkStatus").textContent = t("checkNeedWork"); return; }
+  $("#checkStatus").textContent = t("checkReading");
+  $("#checkGo").disabled = true;
+  try {
+    const r = await fetch("/api/breakdown", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "check", task: { title: task.title, deadline: task.deadline || null }, work, brief, lang }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || t("aiError"));
+    $("#checkStatus").textContent = "";
+    renderCheckResult(j);
+    await updateDoc(doc(col(groupId, "tasks"), checkTaskId), { check_score: j.score, checked_at: now() });
+    toast(t("checkSaved"));
+  } catch (err) { $("#checkStatus").textContent = err.message; }
+  finally { $("#checkGo").disabled = false; }
+}
+function renderCheckResult(j) {
+  const list = (arr, cls, mark) => arr.length ? `<ul class="ckList ${cls}">${arr.map((x) => `<li>${esc(String(x))}</li>`).join("")}</ul>` : "";
+  $("#checkResult").innerHTML = `<div class="ckScore">
+      <b class="${j.score >= 70 ? "ok" : j.score >= 40 ? "mid" : "low"}">${j.score}</b><span>${t("checkScoreLbl")}</span>
+    </div>
+    ${j.covered.length ? `<b class="ckLbl">${t("checkCovered")}</b>${list(j.covered, "ok", "✓")}` : ""}
+    ${j.missing.length ? `<b class="ckLbl">${t("checkMissing")}</b>${list(j.missing, "miss", "✗")}` : ""}
+    ${j.tips.length ? `<b class="ckLbl">${t("checkTips")}</b>${list(j.tips, "tip", "→")}` : ""}`;
+}
 // ---------- Guide & setup checklist ----------
 let gIdx = 0;
 function showSlide(i) {
@@ -840,6 +921,12 @@ if (groupId) {
   ["dragover", "dragleave", "drop"].forEach((ev) => $("#drop").addEventListener(ev, (e) => {
     e.preventDefault(); $("#drop").classList.toggle("over", ev === "dragover");
     if (ev === "drop") onFilePicked(e.dataTransfer.files[0]);
+  }));
+  $("#checkGo").onclick = runCheck;
+  $("#checkFile").addEventListener("change", (e) => onCheckFilePicked(e.target.files[0]));
+  ["dragover", "dragleave", "drop"].forEach((ev) => $("#checkDrop").addEventListener(ev, (e) => {
+    e.preventDefault(); $("#checkDrop").classList.toggle("over", ev === "dragover");
+    if (ev === "drop") onCheckFilePicked(e.dataTransfer.files[0]);
   }));
   $("#aiPreview").addEventListener("input", (e) => { const el = e.target.closest("[data-ai]"); if (el) aiTasks[el.dataset.ai][el.dataset.k] = el.value; });
   loadBoard();

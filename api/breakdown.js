@@ -61,6 +61,38 @@ ${JSON.stringify(board)}`;
   }
 }
 
+// mode:"check" — mark one task's submission against the assignment requirements.
+// work: extracted text of the student's submission; brief: assignment brief text (may be empty).
+async function checkWork(req, res, task, work, brief, lang) {
+  const prompt = `You are a fair marker for Malaysian university group assignments.
+Check ONE student's submission against the assignment requirements.
+Language for your output: ${lang === "bm" ? "Bahasa Melayu" : "English"}.
+Assignment brief/requirements:
+${(brief || "(not provided — judge only against the task title below)").slice(0, 12000)}
+The task this submission is for: "${task.title}"${task.deadline ? ` (due ${task.deadline})` : ""}
+Student submission:
+${work.slice(0, 16000)}
+1. Judge ONLY how well this submission covers THAT task, not the whole assignment.
+2. Score 0-100 for requirement coverage. Be fair but honest; no marks for content not present.
+3. "covered": short points from the task that ARE done. "missing": short points still missing or thin.
+4. "tips": up to 3 short, actionable improvements.
+Return ONLY JSON: {"score":<0-100>,"covered":["..."],"missing":["..."],"tips":["..."]}`;
+
+  try {
+    const out = await askILMU([{ role: "user", content: prompt }]);
+    const json = firstJSON(out);
+    const score = Math.max(0, Math.min(100, Math.round(Number(json.score) || 0)));
+    res.status(200).json({
+      score,
+      covered: Array.isArray(json.covered) ? json.covered.slice(0, 12) : [],
+      missing: Array.isArray(json.missing) ? json.missing.slice(0, 12) : [],
+      tips: Array.isArray(json.tips) ? json.tips.slice(0, 6) : [],
+    });
+  } catch (e) {
+    res.status(500).json({ error: "AI could not check that. Try again or shorten the text." });
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
   const { mode } = req.body || {};
@@ -75,6 +107,12 @@ export default async function handler(req, res) {
     const { question, board, history = [], lang = "en" } = req.body || {};
     if (!question) return res.status(400).json({ error: "No question" });
     return askKaki(req, res, question, board, history, lang);
+  }
+
+  if (mode === "check") {
+    const { task, work, brief, lang = "en" } = req.body || {};
+    if (!task?.title || !work) return res.status(400).json({ error: "No task or work" });
+    return checkWork(req, res, task, work, brief, lang);
   }
 
   const { text, members = [], today } = req.body || {};

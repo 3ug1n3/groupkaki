@@ -180,6 +180,27 @@
     </form>
   </dialog>
 
+  <dialog id="checkDialog">
+    <form method="dialog">
+      <h2 data-i18n="checkTitle">Check my work</h2>
+      <p id="checkTask" class="hint"></p>
+      <label class="drop" id="checkDrop">
+        <input type="file" id="checkFile" accept=".pdf,.docx,.txt" />
+        <b id="checkDropTitle" data-i18n="checkDropTitle">Choose your part (PDF, Word or text)</b>
+        <small id="checkDropSub" data-i18n="checkDropSub">PDF, Word (.docx) or text · or drag it here</small>
+      </label>
+      <details class="pasteAlt" id="checkPasteWrap" hidden><summary data-i18n="checkPasteAlt">No brief saved — paste the requirements instead</summary>
+        <textarea id="checkBriefText" rows="5" data-i18n-ph="checkBriefPh"></textarea>
+      </details>
+      <p id="checkStatus" class="hint"></p>
+      <div id="checkResult"></div>
+      <menu>
+        <button value="cancel" class="ghost" data-i18n="close">Close</button>
+        <button id="checkGo" type="button" data-i18n="checkGo">Check against the task</button>
+      </menu>
+    </form>
+  </dialog>
+
   <dialog id="aiDialog">
     <form method="dialog" id="aiForm">
       <h2 data-i18n="aiTitle">Split the assignment for us</h2>
