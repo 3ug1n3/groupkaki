@@ -139,6 +139,7 @@ const STR = {
     icsExport: "Add deadlines to calendar", icsNone: "No task deadlines to export yet.", icsDone: "Calendar file downloaded: ",
     viewShare: "Share view-only link", viewShareCopied: "View-only link copied — send this to your lecturer.", viewBadge: "View only",
     darkMode: "Dark mode",
+    more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
   },
   bm: {
     guide: "Panduan", signIn: "Log masuk dengan Google", signOut: "Log keluar",
@@ -248,6 +249,7 @@ const STR = {
     icsExport: "Tambah tarikh akhir ke kalendar", icsNone: "Belum ada tarikh akhir tugasan untuk dieksport.", icsDone: "Fail kalendar dimuat turun: ",
     viewShare: "Kongsi pautan lihat-sahaja", viewShareCopied: "Pautan lihat-sahaja disalin — hantar kepada pensyarah anda.", viewBadge: "Lihat sahaja",
     darkMode: "Mod gelap",
+    more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
   },
 };
 let lang = lsGet("gk_lang") === "bm" ? "bm" : "en";
@@ -1515,9 +1517,8 @@ if (groupId) {
   $("#boardView").classList.remove("hidden");
   if (viewOnly) {
     // Read-only share: hide everything that edits, generates or chats
-    ["#taskForm", "#myTasksBtn", "#digestBtn", "#meetBtn", "#reportBtn", "#icsBtn", "#aiBtn", "#kakiBtn", "#editBoardBtn", "#contribBtn", "#healthBtn", "#viewShareBtn"].forEach((s) => $(s)?.classList.add("hidden"));
+    ["#taskForm", "#myTasksBtn", "#aiBtn", "#kakiBtn", "#editBoardBtn", "#contribBtn", "#healthBtn", "#moreMenu", "#shareBtn"].forEach((s) => $(s)?.classList.add("hidden"));
     document.body.classList.add("viewOnly");
-    $("#shareBtn").classList.add("hidden");
     $("#viewBadge").classList.remove("hidden");
   }
   $("#taskForm").addEventListener("submit", addTask);
@@ -1549,8 +1550,10 @@ if (groupId) {
   $("#kakiForm").addEventListener("submit", (e) => { e.preventDefault(); const q = e.target.q.value.trim(); if (!q) return; e.target.reset(); askKaki(q); });
   document.querySelectorAll("[data-kaki-q]").forEach((chip) => { chip.onclick = () => askKaki(chip.textContent.trim()); });
   $("#contribBtn").onclick = openContrib;
+  $("#contribBtn2")?.addEventListener("click", () => { $("#moreMenu").removeAttribute("open"); openContrib(); });
   $("#contribCopy").onclick = copyContrib;
   $("#healthBtn").onclick = openHealth;
+  $("#healthBtn2")?.addEventListener("click", () => { $("#moreMenu").removeAttribute("open"); openHealth(); });
   $("#healthList").addEventListener("click", (e) => { const b = e.target.closest("[data-nudge]"); if (b) openNudge(b.dataset.nudge); });
   $("#nudgeAgain").onclick = () => openNudge(nudgeMember.id, true);
   $("#nudgeSend").onclick = sendNudge;
@@ -1562,7 +1565,7 @@ if (groupId) {
   $("#setupHide").onclick = () => { lsSet(setupKey(), "hidden"); updateSetup(); };
   if (!lsGet("gk_guide_seen")) setTimeout(openGuide, 600);
   // close any open ••• menu when tapping elsewhere
-  document.addEventListener("click", (e) => document.querySelectorAll("details.more[open]").forEach((d) => { if (!d.contains(e.target)) d.open = false; }));
+  document.addEventListener("click", (e) => document.querySelectorAll("details.more[open], details.moreMenu[open]").forEach((d) => { if (!d.contains(e.target)) d.open = false; }));
   $("#aiBtn").onclick = () => $("#aiDialog").showModal();
   $("#aiGo").onclick = aiGenerate;
   $("#aiAdd").onclick = aiAdd;

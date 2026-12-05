@@ -118,14 +118,24 @@
         <button type="submit" data-i18n="add">Add</button>
       </form>
       <div class="actions">
+        <button id="aiBtn" class="primary" data-i18n="splitFile">Split assignment file</button>
         <button id="shareBtn" class="ghost" data-i18n="copyInvite">Copy invite link</button>
-        <button id="viewShareBtn" class="ghost" data-i18n="viewShare">Share view-only link</button>
         <button id="myTasksBtn" class="ghost" data-i18n="myTasks">My tasks</button>
-        <button id="digestBtn" class="ghost" data-i18n="dailyUpdate">Daily update</button>
-        <button id="meetBtn" class="ghost" data-i18n="planMeeting">Plan a meeting</button>
-        <button id="reportBtn" class="ghost" data-i18n="buildReport">Build final report</button>
-        <button id="icsBtn" class="ghost" data-i18n="icsExport">Add deadlines to calendar</button>
-        <button id="aiBtn" class="ghost" data-i18n="splitFile">Split assignment file</button>
+        <details id="moreMenu" class="moreMenu">
+          <summary class="ghost" data-i18n="more">More</summary>
+          <div class="menu">
+            <small data-i18n="grpShare">Share</small>
+            <button id="viewShareBtn" class="ghost" data-i18n="viewShare">Share view-only link</button>
+            <button id="icsBtn" class="ghost" data-i18n="icsExport">Add deadlines to calendar</button>
+            <small data-i18n="grpTeam">Team</small>
+            <button id="digestBtn" class="ghost" data-i18n="dailyUpdate">Daily update</button>
+            <button id="meetBtn" class="ghost" data-i18n="planMeeting">Plan a meeting</button>
+            <button id="healthBtn2" class="ghost" data-i18n="teamHealth">Team health</button>
+            <button id="contribBtn2" class="ghost" data-i18n="contribSummary">Contribution summary</button>
+            <small data-i18n="grpFinish">Finish</small>
+            <button id="reportBtn" class="ghost" data-i18n="buildReport">Build final report</button>
+          </div>
+        </details>
       </div>
     </div>
 
