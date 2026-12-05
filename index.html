@@ -119,6 +119,7 @@
         <button id="shareBtn" class="ghost" data-i18n="copyInvite">Copy invite link</button>
         <button id="myTasksBtn" class="ghost" data-i18n="myTasks">My tasks</button>
         <button id="digestBtn" class="ghost" data-i18n="dailyUpdate">Daily update</button>
+        <button id="meetBtn" class="ghost" data-i18n="planMeeting">Plan a meeting</button>
         <button id="reportBtn" class="ghost" data-i18n="buildReport">Build final report</button>
         <button id="aiBtn" class="ghost" data-i18n="splitFile">Split assignment file</button>
       </div>
@@ -235,6 +236,21 @@
       <menu>
         <button value="cancel" class="ghost" data-i18n="close">Close</button>
         <button id="reportGo" type="button" data-i18n="reportDownload">Download .docx</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <dialog id="meetDialog">
+    <form method="dialog">
+      <h2 data-i18n="meetTitle">Plan a meeting</h2>
+      <p class="hint" data-i18n="meetHint">Tap the times you are free for the next 7 days. Everyone does the same, and Kaki finds the overlap.</p>
+      <p id="meetWho" class="hint"></p>
+      <div id="meetGrid" class="meetGrid"></div>
+      <div id="meetBest" class="meetBest"></div>
+      <menu>
+        <button value="cancel" class="ghost" data-i18n="close">Close</button>
+        <button id="meetSave" type="button" class="small" data-i18n="meetSave">Save my slots</button>
+        <button id="meetWA" type="button" class="small hidden" data-i18n="meetPropose">Propose on WhatsApp</button>
       </menu>
     </form>
   </dialog>

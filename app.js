@@ -128,6 +128,13 @@ const STR = {
     breakItDown: "Break it down", checklistOpen: "Checklist", checklistAsking: "Asking the AI for the sub-steps…",
     checklistReady: "Checklist added to the task", checklistNone: "No checklist yet.",
     checklistAllDone: "All sub-steps done — nice!", checklistRedo: "Ask AI again",
+    planMeeting: "Plan a meeting", meetTitle: "Plan a meeting",
+    meetHint: "Tap the times you are free for the next 7 days. Everyone does the same, and Kaki finds the overlap.",
+    meetYou: "You are:", metSaved: "saved", meetSave: "Save my slots", meetSaved: "Your slots are saved",
+    slot_morning: "Morning", slot_afternoon: "Afternoon", slot_evening: "Evening",
+    meetFree: "free", meetNoOverlap: "No one has saved free slots yet. Be the first!",
+    meetPickName: "Pick your name first (My tasks), then plan the meeting.", meetPropose: "Propose on WhatsApp",
+    meetProposeL1: "Proposed", meetProposeMiss: "can't make it", meetAddCal: "Add to calendar",
   },
   bm: {
     guide: "Panduan", signIn: "Log masuk dengan Google", signOut: "Log keluar",
@@ -227,6 +234,13 @@ const STR = {
     breakItDown: "Pecahkan langkah", checklistOpen: "Senarai semak", checklistAsking: "Meminta AI untuk langkah-langkah kecil…",
     checklistReady: "Senarai semak ditambah pada tugasan", checklistNone: "Belum ada senarai semak.",
     checklistAllDone: "Semua langkah siap — bagus!", checklistRedo: "Minta AI lagi",
+    planMeeting: "Rancang mesyuarat", meetTitle: "Rancang mesyuarat",
+    meetHint: "Tekan masa anda lapang untuk 7 hari akan datang. Semua buat sama, dan Kaki cari masa yang sesuai.",
+    meetYou: "Anda ialah:", metSaved: "simpan", meetSave: "Simpan masa saya", meetSaved: "Masa anda disimpan",
+    slot_morning: "Pagi", slot_afternoon: "Tengah hari", slot_evening: "Petang/Malam",
+    meetFree: "lapang", meetNoOverlap: "Belum ada yang simpan masa lapang. Jadilah yang pertama!",
+    meetPickName: "Pilih nama anda dahulu (Tugasan saya), kemudian rancang mesyuarat.", meetPropose: "Cadang di WhatsApp",
+    meetProposeL1: "Dicadangkan", meetProposeMiss: "tak dapat hadir", meetAddCal: "Tambah ke kalendar",
   },
 };
 let lang = lsGet("gk_lang") === "bm" ? "bm" : "en";
@@ -1012,6 +1026,113 @@ async function toggleChecklistItem(i, checked) {
     }
   } catch (err) { toast(t("saveErr")); task.checklist[i].done = !checked; renderChecklist(task.checklist); }
 }
+// ---------- Meeting finder ----------
+const MEET_SLOTS = ["morning", "afternoon", "evening"]; // stored keys
+let meetMine = {};   // "YYYY-MM-DD|slot" -> true
+let meetAll = {};    // memberId -> same shape
+const meetSlotLbl = (s) => t("slot_" + s);
+function meetDays() {
+  const out = [];
+  const d = today();
+  for (let i = 0; i < 7; i++) {
+    const x = new Date(d); x.setDate(x.getDate() + i);
+    out.push([x.getFullYear(), String(x.getMonth() + 1).padStart(2, "0"), String(x.getDate()).padStart(2, "0")].join("-"));
+  }
+  return out;
+}
+const fmtDay = (iso) => new Date(iso + "T00:00:00").toLocaleDateString(lang === "bm" ? "ms-MY" : "en-MY", { weekday: "short", day: "numeric", month: "short" });
+function renderMeetGrid() {
+  const days = meetDays();
+  $("#meetGrid").innerHTML = `<div class="mgRow mgHead"><span></span>${MEET_SLOTS.map((s) => `<span>${meetSlotLbl(s)}</span>`).join("")}</div>` +
+    days.map((d) => `<div class="mgRow">
+      <span class="mgDay">${esc(fmtDay(d))}</span>
+      ${MEET_SLOTS.map((s) => `<button type="button" class="mgCell ${meetMine[d + "|" + s] ? "on" : ""}" data-mg="${d}|${s}" aria-pressed="${!!meetMine[d + "|" + s]}"></button>`).join("")}
+    </div>`).join("");
+}
+function renderMeetBest() {
+  const days = meetDays();
+  const counts = {}; // slot -> {n: available members, names: [...]}
+  for (const d of days) for (const s of MEET_SLOTS) {
+    const key = d + "|" + s;
+    const free = members.filter((m) => m.id === myOwner ? meetMine[key] : meetAll[m.id]?.[key]);
+    counts[key] = { key, date: d, slot: s, n: free.length, names: free.map((m) => m.name) };
+  }
+  const ranked = Object.values(counts).sort((a, b) => b.n - a.n || a.date.localeCompare(b.date)).filter((x) => x.n > 0).slice(0, 3);
+  const saved = Object.keys(meetAll).length + (myOwner && !Object.keys(meetAll).includes(myOwner) ? 1 : 0);
+  $("#meetWho").textContent = `${t("meetYou")} ${myOwner ? members.find((m) => m.id === myOwner)?.name || "—" : "—"} · ${t("metSaved")}: ${saved}/${members.length}`;
+  if (!ranked.length || ranked[0].n === 0) { $("#meetBest").innerHTML = `<div class="empty">${t("meetNoOverlap")}</div>`; $("#meetWA").classList.add("hidden"); return; }
+  $("#meetBest").innerHTML = ranked.map((r, i) => `<div class="mbRow ${i === 0 ? "top" : ""}">
+      <b>${esc(fmtDay(r.date))} · ${meetSlotLbl(r.slot)}</b>
+      <span>${r.n}/${members.length} ${t("meetFree")}${i === 0 ? " ✓" : ""}</span>
+      <small>${esc(r.names.join(", "))}</small>
+    </div>`).join("");
+  $("#meetWA").classList.toggle("hidden", ranked[0].n < 1);
+  window.__meetTop = ranked[0];
+}
+let meetAfterPick = false;
+async function openMeet() {
+  if (!myOwner) {
+    toast(t("meetPickName"));
+    meetAfterPick = true;
+    pickMe(); // creates pickDialog on first use
+    if (!pickDialog._meetHook) {
+      pickDialog._meetHook = true;
+      pickDialog.addEventListener("close", () => { if (meetAfterPick && myOwner) { meetAfterPick = false; openMeet(); } else meetAfterPick = false; });
+    }
+    return;
+  }
+  meetMine = {};
+  try {
+    const snap = await getDocs(collection(fdb, "groups", groupId, "availability"));
+    meetAll = {};
+    snap.forEach((d) => { meetAll[d.id] = d.data().slots || {}; });
+    if (meetAll[myOwner]) meetMine = { ...meetAll[myOwner] };
+  } catch { meetAll = {}; }
+  renderMeetGrid(); renderMeetBest();
+  $("#meetDialog").showModal();
+}
+async function saveMeet() {
+  if (!myOwner) { toast(t("meetPickName")); return; }
+  try {
+    await setDoc(doc(fdb, "groups", groupId, "availability", myOwner), { slots: meetMine, updated_at: now() });
+    meetAll[myOwner] = meetMine;
+    toast(t("meetSaved"));
+    renderMeetBest();
+  } catch (err) { toast(t("saveErr")); }
+}
+function proposeMeet() {
+  const top = window.__meetTop;
+  if (!top) return;
+  const when = `${fmtDay(top.date)} ${meetSlotLbl(top.slot)}`;
+  const cal = meetCalendarLink();
+  const lines = [
+    lang === "bm" ? `Eh korang, meeting untuk ${groupName}? 👋` : `Eh guys, meeting for ${groupName}? 👋`,
+    `${t("meetProposeL1")}: ${when}`,
+    top.n < members.length ? `(${members.length - top.n} ${t("meetProposeMiss")})` : "",
+    cal ? `${t("meetAddCal")}: ${cal}` : "",
+    `OK? ${location.origin + location.pathname}?g=${groupId}`,
+  ];
+  window.open("https://wa.me/?text=" + encodeURIComponent(lines.filter(Boolean).join("\n")), "_blank");
+}
+function meetCalendarLink() {
+  const top = window.__meetTop;
+  if (!top) return "";
+  // 2h meeting on that day; morning 10:00, afternoon 14:00, evening 20:00 local
+  const hour = top.slot === "morning" ? 10 : top.slot === "afternoon" ? 14 : 20;
+  const [y, mo, d] = top.date.split("-").map(Number);
+  const pad = (n) => String(n).padStart(2, "0");
+  const start = `${y}${pad(mo)}${pad(d)}T${pad(hour)}0000`;
+  const end = `${y}${pad(mo)}${pad(d)}T${pad(hour + 2)}0000`;
+  const params = new URLSearchParams({ action: "TEMPLATE", text: groupName, dates: start + "/" + end, details: location.href });
+  return "https://calendar.google.com/calendar/render?" + params.toString();
+}
+$("#meetGrid").addEventListener("click", (e) => {
+  const cell = e.target.closest("[data-mg]"); if (!cell) return;
+  const key = cell.dataset.mg;
+  if (meetMine[key]) delete meetMine[key]; else meetMine[key] = true;
+  cell.classList.toggle("on");
+  cell.setAttribute("aria-pressed", String(!!meetMine[key]));
+});
 // ---------- Guide & setup checklist ----------
 let gIdx = 0;
 function showSlide(i) {
@@ -1355,6 +1476,9 @@ if (groupId) {
   $("#digestBtn").onclick = openDigest;
   $("#digestCopy").onclick = copyDigest;
   $("#digestWA").onclick = waDigest;
+  $("#meetBtn").onclick = openMeet;
+  $("#meetSave").onclick = saveMeet;
+  $("#meetWA").onclick = proposeMeet;
   $("#kakiBtn").onclick = () => toggleKaki();
   $("#kakiClose").onclick = () => toggleKaki(false);
   $("#kakiForm").addEventListener("submit", (e) => { e.preventDefault(); const q = e.target.q.value.trim(); if (!q) return; e.target.reset(); askKaki(q); });

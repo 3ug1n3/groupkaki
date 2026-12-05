@@ -209,6 +209,21 @@ dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:16px 
 #toast{position:fixed;left:50%;bottom:24px;z-index:50;transform:translate(-50%,20px);opacity:0;pointer-events:none;background:var(--ink);color:#fff;
   font-weight:700;font-size:14px;padding:12px 18px;border-radius:999px;box-shadow:0 12px 30px -10px #1B2A4A99;transition:opacity .2s,transform .2s}
 
+/* ---------- Meeting finder ---------- */
+.meetGrid{display:flex;flex-direction:column;gap:4px;max-height:40vh;overflow:auto;margin:8px 0}
+.mgRow{display:grid;grid-template-columns:110px repeat(3,1fr);gap:4px;align-items:stretch}
+.mgHead span{font:700 12px var(--body);color:var(--ink3);text-align:center;padding:4px 0}
+.mgDay{font:700 13px var(--body);color:var(--ink2);display:flex;align-items:center}
+.mgCell{min-height:34px;border-radius:var(--r-sm);background:#F3F6FB;border:1.5px solid var(--line);padding:0}
+.mgCell:hover{border-color:var(--ink)}
+.mgCell.on{background:var(--done);border-color:var(--done)}
+.meetBest{display:flex;flex-direction:column;gap:6px;margin:4px 0 8px}
+.mbRow{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;background:#F7F9FD;border:1px solid var(--line);border-radius:var(--r-sm);padding:8px 12px;font-size:14px}
+.mbRow.top{background:var(--hl-soft);border-color:var(--hl)}
+.mbRow b{font-size:14px}
+.mbRow span{font-weight:700;color:var(--ink2)}
+.mbRow small{width:100%;color:var(--ink3)}
+
 /* ---------- Task checklist ---------- */
 .clChip{display:inline-grid;place-items:center;min-width:34px;height:22px;padding:0 6px;margin-left:8px;border-radius:999px;
   font:700 12px/1 var(--body);background:#EEF3F9;color:var(--ink2);cursor:pointer;flex:none}
