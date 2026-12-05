@@ -140,6 +140,7 @@ const STR = {
     viewShare: "Share view-only link", viewShareCopied: "View-only link copied — send this to your lecturer.", viewBadge: "View only",
     darkMode: "Dark mode", lightMode: "Light mode",
     ctaDemo: "Try a demo board", demoBuilding: "Building the demo…", loadingBoard: "Loading board…",
+    loadStuck: "Could not load — tap to retry",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
   },
   bm: {
@@ -251,6 +252,7 @@ const STR = {
     viewShare: "Kongsi pautan lihat-sahaja", viewShareCopied: "Pautan lihat-sahaja disalin — hantar kepada pensyarah anda.", viewBadge: "Lihat sahaja",
     darkMode: "Mod gelap", lightMode: "Mod cerah",
     ctaDemo: "Cuba papan demo", demoBuilding: "Membina demo…", loadingBoard: "Memuatkan papan…",
+    loadStuck: "Tak dapat muat — ketik untuk cuba semula",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
   },
 };
@@ -467,60 +469,81 @@ async function createGroup(e) {
 
 // ---------- Board ----------
 async function loadBoard() {
-  // Loading state: spinner + skeleton while the board data arrives
+  // Loading state: spinner + skeleton while the board data arrives.
+  // The class is removed only when BOTH the first task snapshot AND the group doc
+  // have arrived (either order); an 8s timeout offers a retry if either stalls.
   document.body.classList.add("boardLoading");
-  $("#loadingBar").classList.remove("hidden");
-  // Start the task listener first so the first paint of real data lands ASAP;
-  // rendering is held until the group doc + members have also arrived.
-  const unsubs = [];
-  let metaReady = false;
-  const paint = () => {
-    if (!boardLoaded || !metaReady) return;
+  const bar = $("#loadingBar");
+  bar?.classList.remove("hidden");
+  let metaReady = false, done = false;
+  const finish = () => {
+    if (done || !boardLoaded || !metaReady) return;
+    done = true;
+    clearTimeout(giveUp);
+    document.body.classList.remove("boardLoading");
+    bar?.classList.add("hidden");
     render(); updateSetup(); updateAllDone();
   };
-  unsubs.push(onSnapshot(query(col(groupId, "tasks"), orderBy("created_at")), (snap) => {
-    tasks = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    boardLoaded = true; // first snapshot received: tasks.length 0 is now a real answer
-    paint();
-  }));
-  unsubs.push(onSnapshot(query(col(groupId, "activity"), orderBy("at", "desc")), (snap) => {
-    activity = snap.docs.map((d) => d.data());
-    renderActivity();
-    if (snap.docs.length > 30) snap.docs.slice(30).forEach((d) => deleteDoc(d.ref).catch(() => {}));
-  }));
-  let gs, ms;
+  // 8s watchdog: a stalled Firestore listen or getDoc shows "tap to retry" instead of spinning forever
+  const giveUp = setTimeout(() => {
+    if (done) return;
+    if (bar) {
+      bar.classList.add("retry");
+      bar.innerHTML = `<span>${t("loadStuck")}</span>`;
+      bar.onclick = () => location.reload();
+    } else document.body.classList.remove("boardLoading");
+  }, 8000);
+  const unsubs = [];
+  const fail = () => {
+    if (done) return;
+    done = true;
+    clearTimeout(giveUp);
+    unsubs.forEach((u) => { try { u(); } catch {} });
+    document.body.classList.remove("boardLoading");
+    bar?.classList.add("hidden");
+    $("#boardView").innerHTML = `<p class='card'>${t("loadError")}</p>`;
+  };
   try {
+    // Listeners first: they attach immediately, and both register error callbacks
+    // (a listen that never errors and never fires was the stuck-loading race).
+    unsubs.push(onSnapshot(query(col(groupId, "tasks"), orderBy("created_at")), (snap) => {
+      tasks = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      boardLoaded = true; // first snapshot received: tasks.length 0 is now a real answer
+      finish();
+    }, fail));
+    unsubs.push(onSnapshot(query(col(groupId, "activity"), orderBy("at", "desc")), (snap) => {
+      activity = snap.docs.map((d) => d.data());
+      renderActivity();
+      if (snap.docs.length > 30) snap.docs.slice(30).forEach((d) => deleteDoc(d.ref).catch(() => {}));
+    }, () => {}));
+    let gs, ms;
     [gs, ms] = await Promise.all([
       getDoc(doc(fdb, "groups", groupId)),
       getDocs(query(col(groupId, "members"), orderBy("order"))),
     ]);
-  } catch (e) {
-    unsubs.forEach((u) => u());
-    $("#boardView").innerHTML = `<p class='card'>${t("loadError")}</p>`;
-    return;
-  }
-  if (!gs.exists()) { unsubs.forEach((u) => u()); $("#boardView").innerHTML = `<p class='card'>${t("boardNotFound")}</p>`; return; }
-  const g = gs.data();
-  members = ms.docs.map((d) => ({ id: d.id, ...d.data() }));
+    if (!gs.exists()) { fail(); $("#boardView").innerHTML = `<p class='card'>${t("boardNotFound")}</p>`; return; }
+    const g = gs.data();
+    members = ms.docs.map((d) => ({ id: d.id, ...d.data() }));
 
-  $("#gName").textContent = g.name;
-  $("#gSubject").textContent = g.subject || "";
-  const d = daysUntil(g.due_date);
-  $("#gDays").textContent = d >= 0 ? d : -d;
-  $("#gDaysLabel").textContent = d < 0 ? t("daysLate") : d === 1 ? t("dayToSubmit") : t("daysToSubmit");
-  $(".countdown").classList.toggle("late", d < 3);
-  $("#avatars").innerHTML = members.map(avatar).join("");
-  $("#ownerSelect").innerHTML = `<option value="">${t("unassigned")}</option>` +
-    members.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
-  groupName = g.name; groupMeta = { subject: g.subject, due: g.due_date, brief_text: g.brief_text || "" };
-  const savedMe = lsGet(meKey());
-  myOwner = savedMe && members.some((x) => x.id === savedMe) ? savedMe : null;
-  updateMyTasksBtn();
-  rememberBoard(groupId, g.name, g.subject, g.due_date);
-  metaReady = true;
-  document.body.classList.remove("boardLoading");
-  $("#loadingBar").classList.add("hidden");
-  paint(); // in case tasks arrived while we were fetching the group doc
+    $("#gName").textContent = g.name;
+    $("#gSubject").textContent = g.subject || "";
+    const d = daysUntil(g.due_date);
+    $("#gDays").textContent = d >= 0 ? d : -d;
+    $("#gDaysLabel").textContent = d < 0 ? t("daysLate") : d === 1 ? t("dayToSubmit") : t("daysToSubmit");
+    $(".countdown").classList.toggle("late", d < 3);
+    $("#avatars").innerHTML = members.map(avatar).join("");
+    $("#ownerSelect").innerHTML = `<option value="">${t("unassigned")}</option>` +
+      members.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
+    groupName = g.name; groupMeta = { subject: g.subject, due: g.due_date, brief_text: g.brief_text || "" };
+    const savedMe = lsGet(meKey());
+    myOwner = savedMe && members.some((x) => x.id === savedMe) ? savedMe : null;
+    updateMyTasksBtn();
+    metaReady = true;
+    finish(); // covers tasks-arrived-first; no-op if finish already ran
+    rememberBoard(groupId, g.name, g.subject, g.due_date);
+  } catch (e) {
+    fail();
+  }
 }
 
 function render() {
@@ -1567,6 +1590,9 @@ function applyTheme() {
 $("#themeBtn").onclick = () => { lsSet("gk_theme", currentTheme() === "dark" ? "light" : "dark"); applyTheme(); };
 
 // ---------- Start ----------
+// All init runs inside one guard: a throw anywhere must surface as a visible
+// error message, never a half-wired page that spins forever.
+function startApp() {
 $("#langBtn").onclick = () => setLang(lang === "bm" ? "en" : "bm");
 applyLang();
 applyTheme();
@@ -1655,4 +1681,11 @@ if (groupId) {
   $("#boardList").addEventListener("click", (e) => { const b = e.target.closest("[data-forget]"); if (b) forgetBoard(b.dataset.forget); });
   $("#createForm").addEventListener("submit", createGroup);
   $("#demoBtn").onclick = createDemoBoard;
+}
+}
+try { startApp(); } catch (e) {
+  console.error(e);
+  const view = $(groupId ? "#boardView" : "#createView") || document.body;
+  view.innerHTML = `<p class='card'>${t("loadError")}</p>`;
+  document.body.classList.remove("boardLoading");
 }

@@ -273,11 +273,14 @@ dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:16px 
 .spin{width:16px;height:16px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--ink);animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation:none}}
-/* while loading: skeleton title, no empty columns, no alert/banner */
+/* while loading: skeleton title, no empty columns, no alert/banner, no contribution */
 body.boardLoading .bhMain{visibility:hidden}
 body.boardLoading .countdown{visibility:hidden}
 body.boardLoading .board, body.boardLoading #setupList, body.boardLoading .toolbar{visibility:hidden}
 body.boardLoading #activityCard{visibility:hidden}
+body.boardLoading .board ~ .card{visibility:hidden}
+.loadingBar.retry{cursor:pointer;background:var(--danger-soft);border-color:var(--margin);color:var(--danger-ink)}
+.loadingBar.retry .spin{display:none}
 
 /* ---------- View-only badge ---------- */
 .viewBadge{display:inline-block;font-weight:700;font-size:12px;color:#1B2A4A;background:var(--hl);

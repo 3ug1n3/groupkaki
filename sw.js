@@ -22,7 +22,7 @@ const NEVER = [
 
 self.addEventListener("install", (e) => {
   e.waitUntil(
-    caches.open("gk-shell-v1")
+    caches.open("gk-shell-v2")
       .then((c) => Promise.allSettled(SHELL.map((f) => c.add(f)))) // one 404 must not fail the whole install
       .then(() => self.skipWaiting())
   );
@@ -31,7 +31,7 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== "gk-shell-v1").map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== "gk-shell-v2").map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -45,7 +45,7 @@ self.addEventListener("fetch", (e) => {
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();
-          caches.open("gk-shell-v1").then((c) => c.put(e.request, copy));
+          caches.open("gk-shell-v2").then((c) => c.put(e.request, copy));
         }
         return res;
       })
