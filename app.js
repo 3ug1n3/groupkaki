@@ -114,6 +114,8 @@ const STR = {
     reportContents: "Contents", reportAppendix: "Appendix: Contribution", due: "Due date",
     reportColMember: "Member", reportColTasks: "Tasks assigned", reportColDone: "Tasks done",
     installApp: "Install app", installDone: "GroupKaki installed 🎉",
+    labelTemplate: "Start from template", tplBlank: "Blank board — I'll add tasks myself",
+    tplReport: "Written report", tplSlides: "Presentation + slides", tplLab: "Lab report", tplCase: "Case study", tplCode: "Programming project",
   },
   bm: {
     guide: "Panduan", signIn: "Log masuk dengan Google", signOut: "Log keluar",
@@ -199,6 +201,8 @@ const STR = {
     reportContents: "Kandungan", reportAppendix: "Lampiran: Sumbangan", due: "Tarikh akhir",
     reportColMember: "Ahli", reportColTasks: "Tugasan diberi", reportColDone: "Tugasan siap",
     installApp: "Pasang aplikasi", installDone: "GroupKaki dipasang 🎉",
+    labelTemplate: "Mula dengan templat", tplBlank: "Papan kosong — saya tambah tugasan sendiri",
+    tplReport: "Laporan bertulis", tplSlides: "Persembahan + slaid", tplLab: "Laporan makmal", tplCase: "Kajian kes", tplCode: "Projek pengaturcaraan",
   },
 };
 let lang = lsGet("gk_lang") === "bm" ? "bm" : "en";
@@ -279,6 +283,75 @@ onAuthStateChanged(auth, async (u) => {
 });
 
 // ---------- Create group ----------
+// Task templates for common Malaysian uni assignments. {title, weight} — weight guides deadline spacing.
+const TEMPLATES = {
+  report: [
+    { title: "Read the brief and agree on the structure" },
+    { title: "Research + references (Part A)" },
+    { title: "Write Part A: Introduction" },
+    { title: "Write Part B: Main body" },
+    { title: "Write Part C: Analysis / discussion" },
+    { title: "Write conclusion and references (APA style)" },
+    { title: "Format the report (cover page, page numbers, TOC)" },
+    { title: "Proofread everything" },
+  ],
+  slides: [
+    { title: "Brainstorm the storyline and split sections" },
+    { title: "Research the topic" },
+    { title: "Make slides: Introduction" },
+    { title: "Make slides: Content sections" },
+    { title: "Make slides: Conclusion + references" },
+    { title: "Design pass: visuals, fonts, alignment" },
+    { title: "Rehearse the presentation" },
+    { title: "Final run-through and timing check" },
+  ],
+  lab: [
+    { title: "Read the lab manual and safety notes" },
+    { title: "Set up the apparatus / environment" },
+    { title: "Run the experiment and record raw data" },
+    { title: "Do the calculations / data analysis" },
+    { title: "Write: Objective and theory" },
+    { title: "Write: Results, tables and graphs" },
+    { title: "Write: Discussion of errors" },
+    { title: "Write: Conclusion and check formatting" },
+  ],
+  case: [
+    { title: "Read the case and identify the key issues" },
+    { title: "Apply the theory / framework (Part 1)" },
+    { title: "Analyse stakeholder 1 perspective" },
+    { title: "Analyse stakeholder 2 perspective" },
+    { title: "Propose solutions and justify them" },
+    { title: "Write the executive summary" },
+    { title: "Format, proofread and submit" },
+  ],
+  code: [
+    { title: "Break down the requirements and agree on architecture" },
+    { title: "Set up the repo / project structure" },
+    { title: "Implement the core module" },
+    { title: "Implement the UI / interface" },
+    { title: "Implement the data / storage layer" },
+    { title: "Write tests and fix bugs" },
+    { title: "Write the report / documentation" },
+    { title: "Final demo video / presentation prep" },
+  ],
+};
+function templateTasks(key, names, due) {
+  const tpl = TEMPLATES[key];
+  if (!tpl || !names.length) return [];
+  const n = names.length;
+  // Deadlines spread evenly over the days before the due date (or 2 weeks if no due date),
+  // leaving the last day free and starting from roughly the halfway point.
+  const days = due ? daysUntil(due) : 15;
+  const last = days - 1;
+  if (last < 1) return tpl.map((item, i) => ({ title: item.title, owner: i % n, deadline: null })); // too close to the due date
+  const first = Math.max(1, Math.floor(last / 2));
+  const step = Math.max(0, Math.floor((last - first) / Math.max(1, tpl.length - 1)));
+  return tpl.map((item, i) => {
+    const d = new Date(today());
+    d.setDate(d.getDate() + Math.min(last, first + step * i));
+    return { title: item.title, owner: i % n, deadline: [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-") };
+  });
+}
 async function createGroup(e) {
   e.preventDefault();
   const f = new FormData(e.target);
@@ -286,7 +359,14 @@ async function createGroup(e) {
     const g = await addDoc(collection(fdb, "groups"), { name: f.get("name"), subject: f.get("subject"), due_date: f.get("due_date"), created_at: now() });
     const names = f.get("members").split("\n").map((n) => n.trim()).filter(Boolean);
     const b = writeBatch(fdb);
-    names.forEach((name, i) => b.set(doc(col(g.id, "members")), { name, order: i }));
+    // Pre-generate member doc ids so template tasks can reference them in the same batch
+    const memberIds = names.map(() => doc(col(g.id, "members")).id);
+    names.forEach((name, i) => b.set(doc(fdb, "groups", g.id, "members", memberIds[i]), { name, order: i }));
+    const tpl = templateTasks($("#templateSelect").value, names, f.get("due_date"));
+    tpl.forEach((item, i) => b.set(doc(col(g.id, "tasks")), {
+      title: item.title, owner_id: memberIds[item.owner] || null, deadline: item.deadline,
+      status: "todo", created_at: new Date(Date.now() + i).toISOString(), updated_at: serverTimestamp(), updated_by: null,
+    }));
     await b.commit();
     await rememberBoard(g.id, f.get("name"), f.get("subject"), f.get("due_date"));
     lsSet("gk_setup_" + g.id, "show");

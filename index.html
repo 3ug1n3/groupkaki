@@ -63,6 +63,16 @@
       </section>
       <form id="createForm" class="card">
         <h2 data-i18n="newBoard">New board</h2>
+        <label><span data-i18n="labelTemplate">Start from template</span>
+          <select id="templateSelect">
+            <option value="" data-i18n="tplBlank">Blank board — I'll add tasks myself</option>
+            <option value="report" data-i18n="tplReport">Written report</option>
+            <option value="slides" data-i18n="tplSlides">Presentation + slides</option>
+            <option value="lab" data-i18n="tplLab">Lab report</option>
+            <option value="case" data-i18n="tplCase">Case study</option>
+            <option value="code" data-i18n="tplCode">Programming project</option>
+          </select>
+        </label>
         <label><span data-i18n="labelName">Assignment name</span><input name="name" required placeholder="e.g. IoT Smart Home Report" data-i18n-ph="phName" /></label>
         <div class="two">
           <label><span data-i18n="labelSubject">Subject code</span><input name="subject" placeholder="UCCG1003" /></label>
