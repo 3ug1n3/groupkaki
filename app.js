@@ -139,6 +139,7 @@ const STR = {
     icsExport: "Add deadlines to calendar", icsNone: "No task deadlines to export yet.", icsDone: "Calendar file downloaded: ",
     viewShare: "Share view-only link", viewShareCopied: "View-only link copied — send this to your lecturer.", viewBadge: "View only",
     darkMode: "Dark mode", lightMode: "Light mode",
+    ctaDemo: "Try a demo board", demoBuilding: "Building the demo…",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
   },
   bm: {
@@ -249,6 +250,7 @@ const STR = {
     icsExport: "Tambah tarikh akhir ke kalendar", icsNone: "Belum ada tarikh akhir tugasan untuk dieksport.", icsDone: "Fail kalendar dimuat turun: ",
     viewShare: "Kongsi pautan lihat-sahaja", viewShareCopied: "Pautan lihat-sahaja disalin — hantar kepada pensyarah anda.", viewBadge: "Lihat sahaja",
     darkMode: "Mod gelap", lightMode: "Mod cerah",
+    ctaDemo: "Cuba papan demo", demoBuilding: "Membina demo…",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
   },
 };
@@ -333,6 +335,43 @@ onAuthStateChanged(auth, async (u) => {
   }
   showMyBoards();
 });
+
+// ---------- Demo board ----------
+async function createDemoBoard() {
+  const btn = $("#demoBtn");
+  btn.disabled = true; btn.textContent = t("demoBuilding");
+  try {
+    const due = new Date(today()); due.setDate(due.getDate() + 9);
+    const dueISO = [due.getFullYear(), String(due.getMonth() + 1).padStart(2, "0"), String(due.getDate()).padStart(2, "0")].join("-");
+    const past = new Date(today()); past.setDate(past.getDate() - 2);
+    const pastISO = [past.getFullYear(), String(past.getMonth() + 1).padStart(2, "0"), String(past.getDate()).padStart(2, "0")].join("-");
+    const soon = new Date(today()); soon.setDate(soon.getDate() + 1);
+    const soonISO = [soon.getFullYear(), String(soon.getMonth() + 1).padStart(2, "0"), String(soon.getDate()).padStart(2, "0")].join("-");
+    const brief = "Demo assignment: UCCG1003 group project. Prepare a 4000-word report on IoT smart homes: introduction, literature review, system design, implementation plan, and conclusion, plus references in APA style. Include a 10-minute slide deck for the presentation. Marks: Intro 10, Literature 20, Design 30, Implementation 30, Conclusion 10.";
+    const g = await addDoc(collection(fdb, "groups"), { name: "IoT Smart Home Report (demo)", subject: "UCCG1003", due_date: dueISO, created_at: now(), brief_text: brief });
+    const b = writeBatch(fdb);
+    const memberIds = ["eugine", "meiling", "amirah"].map(() => doc(col(g.id, "members")).id);
+    [["Eugine", 0], ["Mei Ling", 1], ["Amirah", 2]].forEach(([name, i]) => b.set(doc(fdb, "groups", g.id, "members", memberIds[i]), { name, order: i }));
+    const T = (i) => new Date(Date.now() - 86400000 + i * 1000).toISOString();
+    const tasks = [
+      { title: "Write Part A: Introduction (10m)", owner: 0, deadline: dueISO, status: "done", check_score: 78, checked_at: T(1), checklist: [{ text: "Read the brief", done: true }, { text: "Draft the outline", done: true }, { text: "Write 400 words", done: true }] },
+      { title: "Literature review: 5 papers (20m)", owner: 1, deadline: soonISO, status: "doing", checklist: [{ text: "Find papers on IEEE", done: true }, { text: "Summarise each paper", done: false }, { text: "Write the review", done: false }] },
+      { title: "Part C: System design (30m)", owner: 2, deadline: dueISO, status: "todo" },
+      { title: "Part D: Implementation plan (30m)", owner: 1, deadline: pastISO, status: "todo" },
+      { title: "Conclusion + references (10m)", owner: 0, deadline: dueISO, status: "todo" },
+      { title: "Slides for presentation", owner: 2, deadline: dueISO, status: "todo" },
+    ];
+    tasks.forEach((task, i) => b.set(doc(col(g.id, "tasks")), {
+      title: task.title, owner_id: memberIds[task.owner] || null, deadline: task.deadline, status: task.status,
+      created_at: T(i), updated_at: serverTimestamp(), updated_by: memberIds[task.owner] || null,
+      ...(task.check_score != null ? { check_score: task.check_score, checked_at: task.checked_at } : {}),
+      ...(task.checklist ? { checklist: task.checklist } : {}),
+    }));
+    await b.commit();
+    await rememberBoard(g.id, "IoT Smart Home Report (demo)", "UCCG1003", dueISO);
+    location.href = `?g=${g.id}`;
+  } catch (err) { alert(err.message); btn.disabled = false; btn.textContent = t("ctaDemo"); }
+}
 
 // ---------- Create group ----------
 // Task templates for common Malaysian uni assignments. {title, weight} — weight guides deadline spacing.
@@ -1598,4 +1637,5 @@ if (groupId) {
   $("#createView").classList.remove("hidden");
   $("#boardList").addEventListener("click", (e) => { const b = e.target.closest("[data-forget]"); if (b) forgetBoard(b.dataset.forget); });
   $("#createForm").addEventListener("submit", createGroup);
+  $("#demoBtn").onclick = createDemoBoard;
 }
