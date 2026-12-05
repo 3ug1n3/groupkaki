@@ -52,6 +52,14 @@ h1,h2{font-family:var(--display);letter-spacing:-.02em}
 .logo b{font-weight:800;background:linear-gradient(transparent 58%,var(--hl) 58% 94%,transparent 94%)}
 .logoMark{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--ink);color:var(--hl);font-size:13px;letter-spacing:0}
 #userBox{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700}
+#authBox{display:flex;align-items:center;gap:8px;flex:none}
+.userMenu{position:relative}
+.userMenu>summary{list-style:none;cursor:pointer;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;
+  background:var(--paper);border:1.5px solid var(--line);color:var(--ink2);font-size:16px;user-select:none}
+.userMenu>summary::-webkit-details-marker{display:none}
+.userMenu>summary:hover{background:var(--hl-soft);border-color:var(--ink);color:var(--ink)}
+.userMenu .menu{right:0;top:calc(100% + 8px);width:200px}
+.userMenu .menu button{justify-content:flex-start;width:100%;gap:8px}
 #installBtn{border-color:var(--hl);background:var(--hl-soft)}
 #userPic{width:30px;height:30px;border-radius:50%;object-fit:cover}
 

@@ -20,11 +20,17 @@
     <a href="./" class="logo"><span class="logoMark" aria-hidden="true">GK</span>Group<b>Kaki</b></a>
     <div id="authBox">
       <button id="installBtn" class="ghost small hidden" data-i18n="installApp">Install app</button>
-      <button id="themeBtn" class="ghost small" aria-label="Dark mode" data-i18n-aria="darkMode" title="Dark mode">🌙</button>
-      <button id="langBtn" class="ghost small" title="English / Bahasa Melayu">BM</button>
-      <button id="guideBtn" class="ghost small" aria-haspopup="dialog" data-i18n="guide">Guide</button>
+      <span id="userBox" class="hidden"><img id="userPic" alt="" /><span id="userName"></span></span>
       <button id="signInBtn" class="ghost small hidden" data-i18n="signIn">Sign in with Google</button>
-      <span id="userBox" class="hidden"><img id="userPic" alt="" /><span id="userName"></span><button id="signOutBtn" class="ghost small" data-i18n="signOut">Sign out</button></span>
+      <details id="userMenu" class="userMenu">
+        <summary aria-haspopup="menu" title="Settings">⚙</summary>
+        <div class="menu">
+          <button id="themeBtn" class="ghost" type="button">🌙 <span data-i18n="darkMode">Dark mode</span></button>
+          <button id="langBtn" class="ghost" type="button">🌐 <span id="langLbl">BM</span></button>
+          <button id="guideBtn" class="ghost" type="button" data-i18n="guide">Guide</button>
+          <button id="signOutBtn" class="ghost hidden" type="button" data-i18n="signOut">Sign out</button>
+        </div>
+      </details>
     </div>
   </header>
 

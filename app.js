@@ -138,7 +138,7 @@ const STR = {
     meetProposeL1: "Proposed", meetProposeMiss: "can't make it", meetAddCal: "Add to calendar",
     icsExport: "Add deadlines to calendar", icsNone: "No task deadlines to export yet.", icsDone: "Calendar file downloaded: ",
     viewShare: "Share view-only link", viewShareCopied: "View-only link copied — send this to your lecturer.", viewBadge: "View only",
-    darkMode: "Dark mode",
+    darkMode: "Dark mode", lightMode: "Light mode",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
   },
   bm: {
@@ -248,7 +248,7 @@ const STR = {
     meetProposeL1: "Dicadangkan", meetProposeMiss: "tak dapat hadir", meetAddCal: "Tambah ke kalendar",
     icsExport: "Tambah tarikh akhir ke kalendar", icsNone: "Belum ada tarikh akhir tugasan untuk dieksport.", icsDone: "Fail kalendar dimuat turun: ",
     viewShare: "Kongsi pautan lihat-sahaja", viewShareCopied: "Pautan lihat-sahaja disalin — hantar kepada pensyarah anda.", viewBadge: "Lihat sahaja",
-    darkMode: "Mod gelap",
+    darkMode: "Mod gelap", lightMode: "Mod cerah",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
   },
 };
@@ -263,7 +263,7 @@ function applyLang() {
   document.querySelectorAll("[data-i18n]").forEach((el) => { const v = STR[lang][el.dataset.i18n]; if (v !== undefined) el.textContent = v; });
   document.querySelectorAll("[data-i18n-ph]").forEach((el) => { const v = STR[lang][el.dataset.i18nPh]; if (v !== undefined) el.placeholder = v; });
   document.querySelectorAll("[data-i18n-aria]").forEach((el) => { const v = STR[lang][el.dataset.i18nAria]; if (v !== undefined) el.setAttribute("aria-label", v); });
-  const btn = $("#langBtn"); if (btn) btn.textContent = lang === "bm" ? "EN" : "BM";
+  const btn = $("#langLbl"); if (btn) btn.textContent = lang === "bm" ? "EN" : "BM";
   $("#gNext").textContent = gIdx === document.querySelectorAll(".gSlide").length - 1 ? t("gotIt") : t("next");
 }
 function setLang(l) {
@@ -323,6 +323,7 @@ onAuthStateChanged(auth, async (u) => {
   user = u;
   $("#signInBtn").classList.toggle("hidden", !!u);
   $("#userBox").classList.toggle("hidden", !u);
+  $("#signOutBtn")?.classList.toggle("hidden", !u);
   if (u) {
     $("#userName").textContent = (u.displayName || u.email || "").split(" ")[0];
     $("#userPic").src = u.photoURL || "";
@@ -1185,6 +1186,9 @@ function showSlide(i) {
 function openGuide() { showSlide(0); $("#guide").showModal(); }
 function closeGuide() { $("#guide").close(); lsSet("gk_guide_seen", "1"); }
 $("#guideBtn").onclick = openGuide;
+// user menu: close after any button click, and on outside clicks (site-wide)
+$("#userMenu").addEventListener("click", (e) => { if (e.target.closest("button")) $("#userMenu").removeAttribute("open"); });
+document.addEventListener("click", (e) => { const um = $("#userMenu"); if (um?.open && !um.contains(e.target)) um.removeAttribute("open"); });
 $("#gSkip").onclick = closeGuide;
 $("#gNext").onclick = () => (gIdx === document.querySelectorAll(".gSlide").length - 1 ? closeGuide() : showSlide(gIdx + 1));
 $("#guide").addEventListener("close", () => lsSet("gk_guide_seen", "1"));
@@ -1501,8 +1505,8 @@ function currentTheme() {
 }
 function applyTheme() {
   document.documentElement.setAttribute("data-theme", currentTheme());
-  const btn = $("#themeBtn");
-  if (btn) btn.textContent = currentTheme() === "dark" ? "☀️" : "🌙";
+  const lbl = $("#themeBtn span");
+  if (lbl) lbl.textContent = currentTheme() === "dark" ? "☀️ " + t("lightMode") : "🌙 " + t("darkMode");
 }
 $("#themeBtn").onclick = () => { lsSet("gk_theme", currentTheme() === "dark" ? "light" : "dark"); applyTheme(); };
 
