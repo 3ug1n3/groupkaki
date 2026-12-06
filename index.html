@@ -125,6 +125,7 @@
         <button type="submit" data-i18n="add">Add</button>
       </form>
       <div class="actions">
+        <button id="stuckBtn" class="ghost" data-i18n="imStuck">I'm stuck 🤫</button>
         <button id="aiBtn" class="primary" data-i18n="splitFile">Split assignment file</button>
         <button id="shareBtn" class="ghost" data-i18n="copyInvite">Copy invite link</button>
         <button id="myTasksBtn" class="ghost" data-i18n="myTasks">My tasks</button>
@@ -147,6 +148,7 @@
       </div>
     </div>
 
+    <div id="stuckBanner" class="stuckBanner hidden" role="alert"></div>
     <div id="alertBar" class="alertBar hidden" role="button" tabindex="0" aria-label="Scroll to the first task needing attention" data-i18n-aria="alertAria"></div>
     <div id="allDoneBar" class="allDoneBar hidden"><b>Siap! 🎉</b><span data-i18n="allDoneText">All done — submit it and go makan.</span></div>
     <div id="loadingBar" class="loadingBar hidden" role="status"><span class="spin" aria-hidden="true"></span><span data-i18n="loadingBoard">Loading board…</span></div>
@@ -283,6 +285,24 @@
       <menu>
         <button value="cancel" class="ghost" data-i18n="close">Close</button>
         <button id="reportGo" type="button" data-i18n="reportDownload">Download .docx</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <dialog id="stuckDialog">
+    <form method="dialog">
+      <h2 data-i18n="stuckTitle">I'm stuck 🤫</h2>
+      <p class="hint" data-i18n="stuckHint">Tell the group privately — nobody sees who sent this. They'll just get a nudge that someone needs a hand.</p>
+      <label><span data-i18n="stuckWhich">Which task?</span>
+        <select id="stuckTask"></select>
+      </label>
+      <label><span data-i18n="stuckNoteLbl">Anything to add? (optional)</span>
+        <textarea id="stuckNote" rows="3" data-i18n-ph="stuckNotePh"></textarea>
+      </label>
+      <p id="stuckStatus" class="hint"></p>
+      <menu>
+        <button value="cancel" class="ghost" data-i18n="cancel">Cancel</button>
+        <button id="stuckSend" type="button" data-i18n="stuckSend">Send anonymously</button>
       </menu>
     </form>
   </dialog>

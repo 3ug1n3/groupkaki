@@ -160,6 +160,12 @@ const STR = {
     simGo: "Run overlap check", simNeedTwo: "Pick at least two parts to compare.", simRunning: "Comparing parts…",
     simExplain: "Similarity between each pair of parts. Under 12% is normal; 25%+ means real overlap.",
     simHigh: "too similar", simWarn: "Heads up — some parts overlap heavily. Rewrite them before submitting.",
+    imStuck: "I'm stuck 🤫", stuckTitle: "I'm stuck 🤫",
+    stuckHint: "Tell the group privately — nobody sees who sent this. They'll just get a nudge that someone needs a hand.",
+    stuckWhich: "Which task?", stuckNoteLbl: "Anything to add? (optional)", stuckNotePh: "e.g. not sure how to start, need the dataset…",
+    stuckSend: "Send anonymously", stuckNeedTask: "Pick the task you're stuck on.",
+    stuckSent: "Sent — the group has been flagged anonymously.", stuckBanner: "Someone is stuck and could use a hand",
+    stuckHelp: "Offer help on WhatsApp", stuckResolveT: "Mark as helped",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
   },
   bm: {
@@ -291,6 +297,12 @@ const STR = {
     simGo: "Jalankan semakan bertindih", simNeedTwo: "Pilih sekurang-kurangnya dua bahagian untuk dibandingkan.", simRunning: "Membandingkan bahagian…",
     simExplain: "Kesamaan antara setiap pasangan bahagian. Bawah 12% adalah biasa; 25% ke bermakna bertindih sebenar.",
     simHigh: "terlalu serupa", simWarn: "Perhatian — sesetengah bahagian bertindih banyak. Tulis semula sebelum hantar.",
+    imStuck: "Saya terkandas 🤫", stuckTitle: "Saya terkandas 🤫",
+    stuckHint: "Beritahu kumpulan secara peribadi — tiada siapa tahu siapa hantar ini. Mereka hanya akan diberi tahu ada yang perlukan bantuan.",
+    stuckWhich: "Tugasan mana?", stuckNoteLbl: "Ada apa-apa nak tambah? (pilihan)", stuckNotePh: "cth. tak tahu nak mula macam mana, perlukan set data…",
+    stuckSend: "Hantar tanpa nama", stuckNeedTask: "Pilih tugasan yang anda terkandas.",
+    stuckSent: "Dihantar — kumpulan telah ditanda secara tanpa nama.", stuckBanner: "Ada seseorang terkandas dan perlukan bantuan",
+    stuckHelp: "Tawarkan bantuan di WhatsApp", stuckResolveT: "Tanda sebagai telah dibantu",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
   },
 };
@@ -1097,6 +1109,64 @@ async function buildReport() {
   finally { $("#reportGo").disabled = false; }
 }
 
+// ---------- Anonymous "I'm stuck" flag ----------
+// Anonymous by design: the signal doc stores no member id, only the task and a note.
+// Everyone sees "someone is stuck" and can help without anyone losing face.
+let stuckSignals = [];
+const stuckDoc = () => doc(fdb, "groups", groupId, "signals", "stuck");
+function watchStuckSignals() {
+  onSnapshot(stuckDoc(), (snap) => {
+    stuckSignals = snap.exists() ? (snap.data().items || []) : [];
+    renderStuckBanner();
+  }, () => {});
+}
+function renderStuckBanner() {
+  const open = stuckSignals.filter((s) => !s.resolved);
+  const bar = $("#stuckBanner");
+  if (!bar) return;
+  if (!open.length) { bar.classList.add("hidden"); return; }
+  const mine = myOwner && open.some((s) => s.hidden_from === myOwner);
+  if (mine) { bar.classList.add("hidden"); return; } // don't show your own anonymous signal back to you
+  const first = open[0];
+  bar.innerHTML = `<span>🤫 ${t("stuckBanner")}</span><small>${esc(first.task || "")}</small>
+    <button class="ghost small" id="stuckHelp">${t("stuckHelp")}</button>
+    <button class="ghost small" id="stuckResolve" title="${t("stuckResolveT")}">✓</button>`;
+  bar.classList.remove("hidden");
+  $("#stuckHelp").onclick = () => openHelpForStuck(first);
+  $("#stuckResolve").onclick = resolveStuck;
+}
+function openStuckDialog() {
+  openDialogSel("#stuckDialog");
+  $("#stuckNote").value = "";
+  $("#stuckTask").innerHTML = tasks.filter((x) => x.status !== "done").map((x) =>
+    `<option value="${x.id}">${esc(x.title)}</option>`).join("");
+}
+async function sendStuckSignal() {
+  const taskId = $("#stuckTask").value;
+  const task = tasks.find((x) => x.id === taskId);
+  const note = $("#stuckNote").value.trim().slice(0, 200);
+  if (!task) { toast(t("stuckNeedTask")); return; }
+  try {
+    const items = [...stuckSignals, { task: task.title, task_id: taskId, note, at: now(), resolved: false, hidden_from: myOwner || null }];
+    await setDoc(stuckDoc(), { items: items.slice(-20) });
+    $("#stuckDialog").close();
+    toast(t("stuckSent"));
+  } catch (err) { toast(t("saveErr")); }
+}
+async function resolveStuck() {
+  try {
+    const items = stuckSignals.map((s, i) => (i === stuckSignals.findIndex((x) => !x.resolved) ? { ...s, resolved: true } : s));
+    await setDoc(stuckDoc(), { items });
+  } catch (err) { toast(t("saveErr")); }
+}
+function openHelpForStuck(signal) {
+  // Kaki drafts a group message offering help, without naming anyone
+  const text = lang === "bm"
+    ? `Eh korang, someone stuck on "${signal.task}" — ada sesiapa boleh tolong tengok sekali? 🙏 ${location.href}`
+    : `Eh guys, someone's stuck on "${signal.task}" — can someone pair up and help? 🙏 ${location.href}`;
+  window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
+}
+
 // ---------- Similarity pre-check between members' parts ----------
 // Shingle-based Jaccard similarity, fully client-side. 5-word shingles catch copied sentences
 // while ignoring normal technical vocabulary that every part must use.
@@ -1881,7 +1951,7 @@ if (groupId) {
   $("#boardView").classList.remove("hidden");
   if (viewOnly) {
     // Read-only share: hide everything that edits, generates or chats
-    ["#taskForm", "#myTasksBtn", "#aiBtn", "#kakiBtn", "#editBoardBtn", "#contribBtn", "#healthBtn", "#moreMenu", "#shareBtn"].forEach((s) => $(s)?.classList.add("hidden"));
+    ["#taskForm", "#myTasksBtn", "#aiBtn", "#kakiBtn", "#editBoardBtn", "#contribBtn", "#healthBtn", "#moreMenu", "#shareBtn", "#stuckBtn", "#stuckBanner"].forEach((s) => $(s)?.classList.add("hidden"));
     document.body.classList.add("viewOnly");
     $("#viewBadge").classList.remove("hidden");
   }
@@ -1909,6 +1979,9 @@ if (groupId) {
   $("#meetSave").onclick = saveMeet;
   $("#meetWA").onclick = proposeMeet;
   $("#icsBtn").onclick = exportIcs;
+  $("#stuckBtn").onclick = openStuckDialog;
+  $("#stuckSend").onclick = sendStuckSignal;
+  watchStuckSignals();
   $("#notifBtn").onclick = toggleNotifs;
   updateNotifBtn();
   // reminder poller: checks due/overdue/local reminders every 60s while the app is open
