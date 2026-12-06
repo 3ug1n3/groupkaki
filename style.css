@@ -326,6 +326,11 @@ dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:16px 
   .listTable td:nth-child(4){display:none}
 }
 
+/* ---------- AI helper bar in notes ---------- */
+.notesAI{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 0}
+.notesAI button{padding:7px 12px;font-size:13px;border-radius:999px}
+.notesAI.busy{opacity:.6;pointer-events:none}
+
 /* ---------- Time tracking ---------- */
 .timeBig{font:800 34px/1 var(--display);text-align:center;background:var(--soft2);border-radius:var(--r-md);padding:16px;margin:10px 0}
 #timeToggle{width:100%;margin:6px 0}

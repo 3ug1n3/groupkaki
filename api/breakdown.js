@@ -282,6 +282,33 @@ Return ONLY JSON: {"done":"...","progress":"...","risks":"...","next":"..."}`;
   }
 }
 
+// mode:"notes" — transform a selected piece of shared notes text.
+async function notesHelper(req, res, action, text, lang) {
+  const actions = {
+    improve: "Improve the writing: fix grammar and flow, keep the same meaning, language and length (±20%).",
+    shorten: "Shorten to roughly half the length while keeping every key point.",
+    toEN: "Translate to natural English.",
+    toBM: "Translate to natural Bahasa Melayu.",
+  };
+  const prompt = `You edit a fragment of Malaysian students' shared notes.
+Task: ${actions[action] || actions.improve}
+Keep it as plain note text (no markdown added, no commentary).
+Return ONLY JSON: {"text":"..."}
+
+NOTES FRAGMENT:
+${text.slice(0, 4000)}`;
+
+  try {
+    const out = await askILMU([{ role: "user", content: prompt }], 0.3);
+    const clean = String(firstJSON(out).text || "").trim();
+    if (!clean) throw new Error("empty");
+    res.status(200).json({ text: clean.slice(0, 6000) });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "AI could not edit that selection. Try again." });
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
   const { mode } = req.body || {};
@@ -337,6 +364,12 @@ export default async function handler(req, res) {
   if (mode === "weekly") {
     const { board, activity = [], tasks = [], members = [], lang = "en" } = req.body || {};
     return weekly(req, res, board || {}, activity, tasks, members, lang);
+  }
+
+  if (mode === "notes") {
+    const { action, text, lang = "en" } = req.body || {};
+    if (!text) return res.status(400).json({ error: "No text" });
+    return notesHelper(req, res, action, text, lang);
   }
 
   const { text, members = [], today } = req.body || {};

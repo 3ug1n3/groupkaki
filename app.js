@@ -214,6 +214,8 @@ const STR = {
     timeTitle: "Track time", timeStart: "Start timer", timeStop: "Stop timer", timeStarted: "Timer started ⏱",
     timeStopped: "Stopped — logged", timeAddManual: "Add minutes", timeBadManual: "Enter minutes (1-480).",
     timeDoneTask: "This task is already done — reopen it to track time.", timeTotalLbl: "logged",
+    naiImprove: "✨ Improve", naiShorten: "✂ Shorten", naiToBM: "🇲🇾 → BM", naiToEN: "🇬🇧 → EN", naiTasks: "📋 → Tasks",
+    notesAITasks: "Selection loaded into the AI splitter — check and add.",
     msNamePh: "e.g. Draft done", msAdd: "Add", msNone: "No milestones yet.", msNeedName: "Give the milestone a name.",
     msDelete: "Delete milestone", msLinkLbl: "Milestone:", msNone2: "— none —", msDone: "milestone done! 🎉",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
@@ -401,6 +403,8 @@ const STR = {
     timeTitle: "Jejak masa", timeStart: "Mula pemasa", timeStop: "Hentikan pemasa", timeStarted: "Pemasa bermula ⏱",
     timeStopped: "Berhenti — direkodkan", timeAddManual: "Tambah minit", timeBadManual: "Masukkan minit (1-480).",
     timeDoneTask: "Tugasan ini dah siap — buka semula untuk jejak masa.", timeTotalLbl: "direkodkan",
+    naiImprove: "✨ Baik pulih", naiShorten: "✂ Ringkaskan", naiToBM: "🇲🇾 → BM", naiToEN: "🇬🇧 → EN", naiTasks: "📋 → Tugasan",
+    notesAITasks: "Pilihan dimuatkan ke pembahagi AI — semak dan tambah.",
     msNamePh: "cth. Draf siap", msAdd: "Tambah", msNone: "Belum ada tonggak.", msNeedName: "Beri tonggak ini nama.",
     msDelete: "Padam tonggak", msLinkLbl: "Tonggak:", msNone2: "— tiada —", msDone: "tonggak siap! 🎉",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
@@ -1658,6 +1662,59 @@ function notesInput() {
   notesSaving = setTimeout(saveNotes, 1200); // autosave debounce
 }
 
+// ---------- AI helper in notes ----------
+let notesSel = null; // {start, end} of the current selection in the notes textarea
+$("#notesText").addEventListener("select", () => {
+  const el = $("#notesText");
+  notesSel = el.selectionStart !== el.selectionEnd ? { start: el.selectionStart, end: el.selectionEnd } : null;
+  updateNotesAIBar();
+});
+$("#notesText").addEventListener("scroll", updateNotesAIBar);
+function updateNotesAIBar() {
+  const bar = $("#notesAI");
+  if (!bar) return;
+  if (!notesSel || !notesEditing) { bar.classList.add("hidden"); return; }
+  bar.classList.remove("hidden");
+}
+async function notesAI(action) {
+  const el = $("#notesText");
+  if (!notesSel) return;
+  const selected = el.value.slice(notesSel.start, notesSel.end);
+  if (!selected.trim()) return;
+  const bar = $("#notesAI");
+  bar.classList.add("busy");
+  try {
+    if (action === "tasks") {
+      // turn the selection into tasks via the existing breakdown mode
+      const r = await fetch("/api/breakdown", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: selected.slice(0, 12000), members: members.map((m) => m.name), dueDate: groupMeta.due || null, today: now().slice(0, 10), lang }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || t("aiError"));
+      // store as a pending preview for the AI dialog flow: simplest is to open the AI dialog prefilled
+      $("#aiText").value = selected;
+      openDialogSel("#aiDialog");
+      $("#aiStatus").textContent = t("aiNeedFile");
+      toast(t("notesAITasks"));
+    } else {
+      const r = await fetch("/api/breakdown", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "notes", action, text: selected, lang }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || t("aiError"));
+      el.value = el.value.slice(0, notesSel.start) + j.text + el.value.slice(notesSel.end);
+      notesSel = { start: notesSel.start, end: notesSel.start + j.text.length };
+      notesInput(); // autosave
+    }
+  } catch (err) { toast(err.message); }
+  finally { bar.classList.remove("busy"); }
+}
+$("#notesAI")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-nai]");
+  if (btn) notesAI(btn.dataset.nai);
+});
 // ---------- Time tracking ----------
 let timeTaskId = null, timeTick = null;
 const msToClock = (ms) => {
