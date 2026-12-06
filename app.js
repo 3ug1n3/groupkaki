@@ -513,11 +513,52 @@ async function showMyBoards() {
 }
 
 // ---------- My work dashboard (all boards, home page) ----------
+async function detectMyName(boards) {
+  const first = (s) => String(s || "").trim().split(/\s+/)[0]?.toLowerCase();
+  const googleName = (user?.displayName || "").trim();
+  const candidates = [];
+  if (googleName) candidates.push({ name: googleName.toLowerCase(), first: first(googleName) });
+  // My-tasks picks across boards: "gk_me_<id>" stores the member id; resolve it to a name
+  for (const b of boards.slice(0, 6)) {
+    const picked = lsGet("gk_me_" + b.id);
+    if (!picked) continue;
+    try {
+      const ms = await getDocs(query(collection(fdb, "groups", b.id, "members")));
+      const m = ms.docs.map((d) => ({ id: d.id, ...d.data() })).find((x) => x.id === picked);
+      if (m?.name) candidates.push({ name: m.name.toLowerCase(), first: first(m.name), exact: m.name });
+    } catch {}
+  }
+  if (!candidates.length) return null;
+  // match against every board's members (first names count — "Eugine Tan" vs "Eugine")
+  for (const b of boards.slice(0, 12)) {
+    try {
+      const ms = await getDocs(query(collection(fdb, "groups", b.id, "members")));
+      for (const d of ms.docs) {
+        const name = String(d.data().name || "").trim();
+        const low = name.toLowerCase();
+        for (const c of candidates) {
+          if (low === c.name || (c.first && first(name) === c.first && c.first.length >= 3)) {
+            return c.exact || name;
+          }
+        }
+      }
+    } catch {}
+  }
+  return null;
+}
+// ---------- My work dashboard (all boards, home page) ----------
 async function renderMyWork() {
   const wrap = $("#myWorkGroups");
   if (!wrap || groupId) return;
   $("#myWork").classList.remove("hidden");
   let identity = lsGet("gk_mywork_name");
+  const boards = await getMyBoards();
+  // Auto-detect: no stored name yet — try the Google display name first, then the
+  // member I picked under My tasks on any remembered board. Only ask if neither matches.
+  if (!identity) {
+    identity = await detectMyName(boards);
+    if (identity) lsSet("gk_mywork_name", identity);
+  }
   if (!identity) {
     wrap.innerHTML = `<div class="myWorkSetup">
       <p class="hint">${t("myWorkPickName")}</p>
@@ -531,7 +572,6 @@ async function renderMyWork() {
     };
     return;
   }
-  const boards = await getMyBoards();
   const buckets = { overdue: [], today: [], week: [], later: [] };
   for (const b of boards.slice(0, 12)) {
     try {
