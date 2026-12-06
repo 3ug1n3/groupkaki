@@ -7,7 +7,21 @@
   <meta name="description" content="One shared board for your group assignment. Split the work, track who has finished, and nudge the rest on WhatsApp." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&display=swap" rel="stylesheet" />
+  <style>
+    /* critical CSS: header + hero paint before style.css arrives */
+    body{margin:0;font-family:"Atkinson Hyperlegible",system-ui,sans-serif;background:#EFF3F9;color:#1B2A4A}
+    .top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px clamp(14px,3vw,28px);
+      background:#ffffffEE;border-bottom:1px solid #DDE5F0;position:sticky;top:0;z-index:20}
+    .logo{display:flex;align-items:center;gap:8px;font-weight:800;font-size:20px;color:#1B2A4A;text-decoration:none}
+    .hidden{display:none!important}
+    #loadingBar{display:flex;align-items:center;gap:10px;font-weight:700;color:#4E5B78;background:#EEF3F9;
+      border:1px solid #DDE5F0;border-radius:12px;padding:12px 16px;margin-bottom:16px;font-size:14px}
+    .spin{width:16px;height:16px;border-radius:50%;border:2.5px solid #DDE5F0;border-top-color:#1B2A4A;animation:critSpin .8s linear infinite}
+    @keyframes critSpin{to{transform:rotate(360deg)}}
+  </style>
   <link rel="stylesheet" href="style.css" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
@@ -706,7 +720,7 @@
       if (dark) document.documentElement.setAttribute("data-theme", "dark");
     } catch (e) {}
   </script>
-  <script src="config.js"></script>
+  <script defer src="config.js"></script>
   <script type="module" src="app.js"></script>
 </body>
 </html>
