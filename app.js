@@ -223,6 +223,12 @@ const STR = {
     showRadarT: "Free-rider radar", showRadarD: "See who's quiet or overdue, and nudge them kindly on WhatsApp.",
     showReportT: "Build final report", showReportD: "Merge everyone's parts into one .docx with a contribution table.",
     showLangT: "BM / EN", showLangD: "Bahasa Melayu or English — the whole app, toasts included.",
+    tourSkip: "Skip", tourNext: "Next", tourDone: "Done ✓", replayTour: "Replay the board tour",
+    tourT1: "Split the assignment", tourD1: "Upload the assignment PDF and Kaki breaks it into tasks shared fairly between your members.",
+    tourT2: "Copy invite link", tourD2: "One link for the group chat — nobody needs an account to use the board.",
+    tourT3: "Move your tasks", tourD3: "Tap Start when you begin a part, Mark done when you finish. Everyone sees it live.",
+    tourT4: "Everything else", tourD4: "Daily updates, meetings, milestones, reports and more live in this menu.",
+    tourT5: "Ask Kaki", tourD5: "This chat knows your board — ask who's behind, or what to do next.",
     myWorkPickName: "Tell GroupKaki your name and it will find your tasks on every board you've opened.",
     myWorkNamePh: "Your name (as it appears on your boards)", myWorkGo: "Find my tasks",
     myWorkFor: "Showing tasks for", myWorkChange: "Not you?", myWorkNone: "No open tasks assigned to you. Nice — go makan. 🍜",
@@ -422,6 +428,12 @@ const STR = {
     showRadarT: "Radar penumpang", showRadarD: "Nampak siapa senyap atau lewat, dan ingatkan mereka di WhatsApp.",
     showReportT: "Bina laporan akhir", showReportD: "Gabung bahagian semua orang menjadi satu .docx dengan jadual sumbangan.",
     showLangT: "BM / EN", showLangD: "Bahasa Melayu atau Inggeris — seluruh aplikasi, termasuk toast.",
+    tourSkip: "Langkau", tourNext: "Seterusnya", tourDone: "Siap ✓", replayTour: "Main semula lawatan papan",
+    tourT1: "Bahagikan tugasan", tourD1: "Muat naik PDF tugasan dan Kaki pecahkannya kepada tugasan yang diagih adil antara ahli anda.",
+    tourT2: "Salin pautan jemputan", tourD2: "Satu pautan untuk grup chat — tiada siapa perlukan akaun untuk guna papan.",
+    tourT3: "Gerakkan tugasan anda", tourD3: "Tekan Mula bila anda mula bahagian, Tanda siap bila habis. Semua nampak secara langsung.",
+    tourT4: "Semua yang lain", tourD4: "Kemas kini harian, mesyuarat, tonggak, laporan dan banyak lagi ada di menu ini.",
+    tourT5: "Tanya Kaki", tourD5: "Chat ini tahu papan anda — tanya siapa ketinggalan, atau apa buat seterusnya.",
     myWorkPickName: "Beritahu GroupKaki nama anda dan ia akan cari tugasan anda di setiap papan yang anda buka.",
     myWorkNamePh: "Nama anda (seperti pada papan anda)", myWorkGo: "Cari tugasan saya",
     myWorkFor: "Menunjukkan tugasan untuk", myWorkChange: "Bukan anda?", myWorkNone: "Tiada tugasan terbuka untuk anda. Bagus — pergi makan. 🍜",
@@ -830,6 +842,7 @@ async function loadBoard() {
     metaReady = true;
     finish(); // covers tasks-arrived-first; no-op if finish already ran
     showColTab(document.querySelector("#colTabs .tab.on")?.dataset.tab || "todo"); // mobile tabs start on the current tab
+    setTimeout(() => startTour(false), 800); // first-visit spotlight tour
     watchComments();
     watchNotes();
     watchMilestones();
@@ -2849,6 +2862,7 @@ $("#userMenu").addEventListener("click", (e) => { if (e.target.closest("button")
 document.addEventListener("click", (e) => { const um = $("#userMenu"); if (um?.open && !um.contains(e.target)) um.removeAttribute("open"); });
 $("#gSkip").onclick = closeGuide;
 $("#gNext").onclick = () => (gIdx === document.querySelectorAll(".gSlide").length - 1 ? closeGuide() : showSlide(gIdx + 1));
+$("#gTour").onclick = () => { closeGuide(); startTour(true); };
 $("#guide").addEventListener("close", () => lsSet("gk_guide_seen", "1"));
 
 const setupKey = () => "gk_setup_" + groupId;
@@ -3192,6 +3206,52 @@ function applyTheme() {
   if (lbl) lbl.textContent = currentTheme() === "dark" ? "☀️ " + t("lightMode") : "🌙 " + t("darkMode");
 }
 $("#themeBtn").onclick = () => { lsSet("gk_theme", currentTheme() === "dark" ? "light" : "dark"); applyTheme(); };
+
+// ---------- Board spotlight tour ----------
+const TOUR_STEPS = [
+  { sel: "#aiBtn", title: "tourT1", text: "tourD1" },
+  { sel: "#shareBtn", title: "tourT2", text: "tourD2" },
+  { sel: ".col[data-status='todo'] article.task .go", title: "tourT3", text: "tourD3" },
+  { sel: "#moreMenu > summary", title: "tourT4", text: "tourD4" },
+  { sel: "#kakiBtn", title: "tourT5", text: "tourD5" },
+];
+let tourIdx = 0;
+function tourShow(i) {
+  const step = TOUR_STEPS[i];
+  if (!step) return tourEnd();
+  tourIdx = i;
+  const target = document.querySelector(step.sel);
+  const overlay = $("#tourOverlay");
+  if (!target) { // target not on screen (e.g. no tasks yet) — describe it anyway, centered
+    $("#tourHole").style.cssText = "left:50%;top:40%;width:0;height:0";
+    $("#tourTip").style.cssText = "left:50%;top:50%;transform:translate(-50%,-50%)";
+  } else {
+    const r = target.getBoundingClientRect();
+    const hole = $("#tourHole");
+    hole.style.cssText = `left:${r.left - 6}px;top:${r.top - 6}px;width:${r.width + 12}px;height:${r.height + 12}px`;
+    // tooltip below (or above if no room)
+    const tip = $("#tourTip");
+    const below = r.bottom + 130 < innerHeight;
+    tip.style.cssText = `left:${Math.min(Math.max(12, r.left + r.width / 2 - 150), innerWidth - 312)}px;top:${below ? r.bottom + 16 : Math.max(12, r.top - 130)}px;transform:none`;
+    target.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+  $("#tourTitle").textContent = `${i + 1}/${TOUR_STEPS.length} — ${t(step.title)}`;
+  $("#tourText").textContent = t(step.text);
+  $("#tourNext").textContent = i === TOUR_STEPS.length - 1 ? t("tourDone") : t("tourNext");
+  overlay.classList.remove("hidden");
+}
+function tourEnd() {
+  $("#tourOverlay").classList.add("hidden");
+  lsSet("gk_tour_seen", "1");
+}
+function startTour(force) {
+  if (!groupId || viewOnly) return;
+  if (!force && lsGet("gk_tour_seen")) return;
+  tourIdx = 0;
+  tourShow(0);
+}
+$("#tourNext").onclick = () => tourShow(tourIdx + 1);
+$("#tourSkip").onclick = tourEnd;
 
 // ---------- First-paint measurement (lazy-loading verification) ----------
 // Logs startup timing to the console so before/after comparisons are possible.

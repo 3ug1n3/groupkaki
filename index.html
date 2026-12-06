@@ -660,6 +660,9 @@
       <button id="gSkip" class="ghost small" data-i18n="skip">Skip</button>
       <button id="gNext" class="small" data-i18n="next">Next</button>
     </div>
+    <div class="gTourRow">
+      <button id="gTour" class="ghost small" type="button" data-i18n="replayTour">Replay the board tour</button>
+    </div>
   </dialog>
 
   <div id="kakiChat" class="kakiChat hidden">
@@ -680,6 +683,18 @@
     </form>
   </div>
   <button id="kakiBtn" class="kakiBtn hidden" aria-haspopup="dialog" aria-label="Ask Kaki" data-i18n-aria="kakiTitle"><span aria-hidden="true">💬</span></button>
+
+  <div id="tourOverlay" class="tourOverlay hidden" aria-hidden="true">
+    <div id="tourHole" class="tourHole"></div>
+    <div id="tourTip" class="tourTip" role="dialog" aria-label="Tour">
+      <b id="tourTitle"></b>
+      <p id="tourText"></p>
+      <div class="tourBtns">
+        <button id="tourSkip" class="ghost small" type="button" data-i18n="tourSkip">Skip</button>
+        <button id="tourNext" class="small" type="button" data-i18n="tourNext">Next</button>
+      </div>
+    </div>
+  </div>
 
   <div id="toast" role="status" aria-live="polite"></div>
 
