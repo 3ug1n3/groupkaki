@@ -146,6 +146,15 @@ const STR = {
     rubricGo: "Check against rubric", rubricNeed: "Upload or paste the rubric first.",
     rubricNeedReport: "No saved parts to check — save parts via 'Check my work' first.",
     rubricMarking: "Marking your report against the rubric…", rubricDone: "Rubric check done",
+    notifToggle: "Enable reminders", notifOnLbl: "Reminders on", notifOff: "Reminders off",
+    notifGranted: "Reminders on — you'll be nudged here.", notifDenied: "Notifications blocked in your browser settings.",
+    notifUnsupported: "This browser doesn't support notifications.",
+    notifDueSoonT: "Due tomorrow", notifDueSoonB: "is due tomorrow — start on it today!",
+    notifOverdueT: "Overdue task", notifOverdueB: "is overdue. The group is waiting.",
+    notifMovedT: "Your task moved", notifMovedB: "was moved to Doing.",
+    notifRemindT: "Reminder", notifRemindB: "Your saved reminder",
+    remindMe: "Remind me", remindWhen: "When? (date and time, e.g. 2026-12-10 14:30)", remindBadTime: "Pick a time in the future.",
+    remindSet: "OK — I'll remind you then.",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
   },
   bm: {
@@ -263,6 +272,15 @@ const STR = {
     rubricGo: "Semak dengan rubrik", rubricNeed: "Muat naik atau tampal rubrik dahulu.",
     rubricNeedReport: "Tiada bahagian disimpan untuk disemak — simpan bahagian melalui 'Semak kerja saya' dahulu.",
     rubricMarking: "Menanda laporan anda dengan rubrik…", rubricDone: "Semakan rubrik selesai",
+    notifToggle: "Aktifkan peringatan", notifOnLbl: "Peringatan aktif", notifOff: "Peringatan off",
+    notifGranted: "Peringatan aktif — anda akan diingatkan di sini.", notifDenied: "Pemberitahuan disekat dalam tetapan pelayar anda.",
+    notifUnsupported: "Pelayar ini tidak menyokong pemberitahuan.",
+    notifDueSoonT: "Hantar esok", notifDueSoonB: "hantar esok — mulakan hari ini!",
+    notifOverdueT: "Tugasan lewat", notifOverdueB: "sudah lewat. Kumpulan menunggu.",
+    notifMovedT: "Tugasan anda bergerak", notifMovedB: "dipindah ke Sedang buat.",
+    notifRemindT: "Peringatan", notifRemindB: "Peringatan yang anda simpan",
+    remindMe: "Ingatkan saya", remindWhen: "Bila? (tarikh dan masa, cth. 2026-12-10 14:30)", remindBadTime: "Pilih masa pada masa hadapan.",
+    remindSet: "OK — saya akan ingatkan anda ketika itu.",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
   },
 };
@@ -521,11 +539,12 @@ async function loadBoard() {
       boardLoaded = true; // first snapshot received: tasks.length 0 is now a real answer
       finish();
     }, fail));
-    unsubs.push(onSnapshot(query(col(groupId, "activity"), orderBy("at", "desc")), (snap) => {
-      activity = snap.docs.map((d) => d.data());
-      renderActivity();
-      if (snap.docs.length > 30) snap.docs.slice(30).forEach((d) => deleteDoc(d.ref).catch(() => {}));
-    }, () => {}));
+  unsubs.push(onSnapshot(query(col(groupId, "activity"), orderBy("at", "desc")), (snap) => {
+    activity = snap.docs.map((d) => d.data());
+    renderActivity();
+    watchMyTasksMoved();
+    if (snap.docs.length > 30) snap.docs.slice(30).forEach((d) => deleteDoc(d.ref).catch(() => {}));
+  }, () => {}));
     let gs, ms;
     [gs, ms] = await Promise.all([
       getDoc(doc(fdb, "groups", groupId)),
@@ -591,6 +610,7 @@ function render() {
             <div class="menu">
               <label>${t("labelDue")}<input class="edit" type="date" data-field="deadline" data-id="${task.id}" value="${esc(task.deadline || "")}" /></label>
               ${st !== "done" && task.owner_id ? `<button class="ghost" data-remind="${task.id}">${t("remindWA")}</button>` : ""}
+              <button class="ghost" data-remind-me="${task.id}">${t("remindMe")}</button>
               ${st === "doing" ? `<button class="ghost" data-id="${task.id}" data-to="todo">${t("moveBack")}</button>` : ""}
               <button class="ghost" data-check="${task.id}">${t("checkMyWork")}</button>
               <button class="ghost" data-breakdown="${task.id}">${t("breakItDown")}</button>
@@ -706,6 +726,8 @@ async function onBoardClick(e) {
     remind(tasks.find((x) => x.id === b.dataset.remind));
   } else if (b.dataset.check) {
     openCheck(b.dataset.check);
+  } else if (b.dataset.remindMe) {
+    setTaskReminder(b.dataset.remindMe);
   } else if (b.dataset.breakdown) {
     openChecklist(b.dataset.breakdown, true);
   } else if (b.dataset.cl) {
@@ -1321,6 +1343,88 @@ function exportIcs() {
   URL.revokeObjectURL(a.href);
   toast(`${t("icsDone")}${evs.length}`);
 }
+// ---------- Smart reminders (browser notifications, no server) ----------
+let notifTimer = null;
+const notifKey = () => "gk_notif_on";
+const remindKey = () => "gk_remind_" + groupId;
+const remindersFor = () => { try { return JSON.parse(lsGet(remindKey())) || {}; } catch { return {}; } };
+const saveReminders = (m) => lsSet(remindKey(), JSON.stringify(m));
+function notifOn() { return lsGet(notifKey()) === "1" && typeof Notification !== "undefined" && Notification.permission === "granted"; }
+function updateNotifBtn() {
+  const btn = $("#notifBtn");
+  if (btn) btn.textContent = notifOn() ? t("notifOnLbl") : t("notifToggle");
+}
+function fireNotif(title, body) {
+  if (!notifOn()) return;
+  try { new Notification(title, { body, icon: "icon-192.png", tag: "gk-" + title + body.slice(0, 20) }); } catch {}
+}
+async function toggleNotifs() {
+  $("#moreMenu").removeAttribute("open");
+  if (typeof Notification === "undefined") { toast(t("notifUnsupported")); return; }
+  if (notifOn()) { lsSet(notifKey(), "0"); toast(t("notifOff")); updateNotifBtn(); return; }
+  let perm = Notification.permission;
+  if (perm !== "granted") perm = await Notification.requestPermission();
+  lsSet(notifKey(), perm === "granted" ? "1" : "0");
+  toast(perm === "granted" ? t("notifGranted") : t("notifDenied"));
+  updateNotifBtn();
+  checkReminders(true);
+}
+// Dedupe: remember what we already notified today, keyed per reason+task
+const notifiedSet = () => { try { return JSON.parse(sessionStorage.getItem("gk_notified")) || {}; } catch { return {}; } };
+const markNotified = (k) => { const s = notifiedSet(); s[k] = 1; try { sessionStorage.setItem("gk_notified", JSON.stringify(s)); } catch {} };
+function checkReminders(force) {
+  if (!groupId || !boardLoaded || !notifOn()) return;
+  const dayKey = now().slice(0, 10);
+  const seen = notifiedSet();
+  for (const task of tasks) {
+    if (task.status === "done") continue;
+    if (task.deadline) {
+      const d = daysUntil(task.deadline);
+      if (d === 1 && !seen[`soon|${task.id}|${dayKey}`]) {
+        markNotified(`soon|${task.id}|${dayKey}`);
+        fireNotif(t("notifDueSoonT"), `"${task.title}" ${t("notifDueSoonB")}`);
+      } else if (d < 0 && !seen[`late|${task.id}|${dayKey}`]) {
+        markNotified(`late|${task.id}|${dayKey}`);
+        fireNotif(t("notifOverdueT"), `"${task.title}" ${t("notifOverdueB")}`);
+      }
+    }
+  }
+  // per-task "Remind me" times
+  const rems = remindersFor();
+  const due = Object.entries(rems).filter(([, at]) => at && new Date(at) <= new Date());
+  for (const [taskId, at] of due) {
+    if (seen[`me|${taskId}|${at}`]) continue;
+    markNotified(`me|${taskId}|${at}`);
+    const task = tasks.find((x) => x.id === taskId);
+    fireNotif(t("notifRemindT"), task ? `"${task.title}"` : t("notifRemindB"));
+    delete rems[taskId]; saveReminders(rems);
+  }
+}
+function setTaskReminder(taskId) {
+  const task = tasks.find((x) => x.id === taskId);
+  if (!task) return;
+  const when = prompt(t("remindWhen"), new Date(Date.now() + 3600000).toISOString().slice(0, 16));
+  if (!when) return;
+  const at = new Date(when);
+  if (isNaN(at) || at <= new Date()) { toast(t("remindBadTime")); return; }
+  const rems = remindersFor();
+  rems[taskId] = at.toISOString();
+  saveReminders(rems);
+  toast(t("remindSet"));
+}
+// Someone moved MY task: fire once per activity row (uses the newest activity entries)
+let lastActivitySeen = "";
+function watchMyTasksMoved() {
+  if (!notifOn() || !myOwner || !activity.length) return;
+  const newest = activity[0];
+  if (!newest || newest.at === lastActivitySeen) return;
+  lastActivitySeen = newest.at;
+  const affected = tasks.filter((x) => x.updated_by && x.updated_by !== myOwner && x.owner_id === myOwner && x.status === "doing");
+  if (affected.length && newest.what === "moved") {
+    fireNotif(t("notifMovedT"), `"${newest.task}" ${t("notifMovedB")}`);
+  }
+}
+
 // ---------- Guide & setup checklist ----------
 let gIdx = 0;
 function showSlide(i) {
@@ -1699,6 +1803,11 @@ if (groupId) {
   $("#meetSave").onclick = saveMeet;
   $("#meetWA").onclick = proposeMeet;
   $("#icsBtn").onclick = exportIcs;
+  $("#notifBtn").onclick = toggleNotifs;
+  updateNotifBtn();
+  // reminder poller: checks due/overdue/local reminders every 60s while the app is open
+  if (!notifTimer) notifTimer = setInterval(() => { checkReminders(); }, 60000);
+  checkReminders(true);
   $("#kakiBtn").onclick = () => toggleKaki();
   $("#kakiClose").onclick = () => toggleKaki(false);
   $("#kakiForm").addEventListener("submit", (e) => { e.preventDefault(); const q = e.target.q.value.trim(); if (!q) return; e.target.reset(); askKaki(q); });
