@@ -326,6 +326,10 @@ dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:16px 
   .listTable td:nth-child(4){display:none}
 }
 
+/* ---------- Time tracking ---------- */
+.timeBig{font:800 34px/1 var(--display);text-align:center;background:var(--soft2);border-radius:var(--r-md);padding:16px;margin:10px 0}
+#timeToggle{width:100%;margin:6px 0}
+
 /* ---------- Automations ---------- */
 .auHead{display:block;font:800 12px var(--display);text-transform:uppercase;letter-spacing:.06em;color:var(--ink3);margin:14px 0 6px}
 

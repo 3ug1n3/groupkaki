@@ -211,6 +211,9 @@ const STR = {
     auMsCelebrateLbl: "When every task in a milestone is done, celebrate and notify the group",
     auDepNotifT: "You can start now", auDepNotifB: "was blocked and is now unblocked",
     auOverdueToast: "is overdue — auto-flagged urgent",
+    timeTitle: "Track time", timeStart: "Start timer", timeStop: "Stop timer", timeStarted: "Timer started ⏱",
+    timeStopped: "Stopped — logged", timeAddManual: "Add minutes", timeBadManual: "Enter minutes (1-480).",
+    timeDoneTask: "This task is already done — reopen it to track time.", timeTotalLbl: "logged",
     msNamePh: "e.g. Draft done", msAdd: "Add", msNone: "No milestones yet.", msNeedName: "Give the milestone a name.",
     msDelete: "Delete milestone", msLinkLbl: "Milestone:", msNone2: "— none —", msDone: "milestone done! 🎉",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
@@ -395,6 +398,9 @@ const STR = {
     auMsCelebrateLbl: "Bila semua tugasan dalam tonggak siap, raikan dan maklumkan kumpulan",
     auDepNotifT: "Anda boleh mula sekarang", auDepNotifB: "dah disekat dan kini dibuka",
     auOverdueToast: "sudah lewat — ditanda segera secara automatik",
+    timeTitle: "Jejak masa", timeStart: "Mula pemasa", timeStop: "Hentikan pemasa", timeStarted: "Pemasa bermula ⏱",
+    timeStopped: "Berhenti — direkodkan", timeAddManual: "Tambah minit", timeBadManual: "Masukkan minit (1-480).",
+    timeDoneTask: "Tugasan ini dah siap — buka semula untuk jejak masa.", timeTotalLbl: "direkodkan",
     msNamePh: "cth. Draf siap", msAdd: "Tambah", msNone: "Belum ada tonggak.", msNeedName: "Beri tonggak ini nama.",
     msDelete: "Padam tonggak", msLinkLbl: "Tonggak:", msNone2: "— tiada —", msDone: "tonggak siap! 🎉",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
@@ -834,6 +840,7 @@ function render() {
               <button class="ghost" data-comments="${task.id}">${t("commentsTitle")}${cN ? ` (${cN})` : ""}</button>
               <button class="ghost" data-deps="${task.id}">${t("waitingOn")}</button>
               <button class="ghost" data-links="${task.id}">${t("linksTitle")}${lN ? ` (${lN})` : ""}</button>
+              <button class="ghost" data-time="${task.id}">${t("timeTitle")}${task.time_ms || task.timer_start ? ` (${msToClock(taskTime(task))})` : ""}</button>
               ${st === "doing" ? `<button class="ghost" data-id="${task.id}" data-to="todo">${t("moveBack")}</button>` : ""}
               <button class="ghost" data-check="${task.id}">${t("checkMyWork")}</button>
               <button class="ghost" data-breakdown="${task.id}">${t("breakItDown")}</button>
@@ -978,6 +985,8 @@ async function onBoardClick(e) {
     openDeps(b.dataset.deps);
   } else if (b.dataset.links) {
     openLinks(b.dataset.links);
+  } else if (b.dataset.time) {
+    openTimeTrack(b.dataset.time);
   } else if (b.dataset.breakdown) {
     openChecklist(b.dataset.breakdown, true);
   } else if (b.dataset.cl) {
@@ -1649,6 +1658,64 @@ function notesInput() {
   notesSaving = setTimeout(saveNotes, 1200); // autosave debounce
 }
 
+// ---------- Time tracking ----------
+let timeTaskId = null, timeTick = null;
+const msToClock = (ms) => {
+  const s = Math.floor(ms / 1000);
+  return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+};
+const taskTime = (tk) => (tk.time_ms || 0) + (tk.timer_start ? Date.now() - new Date(tk.timer_start).getTime() : 0);
+function timeElapsedUI() {
+  const task = tasks.find((x) => x.id === timeTaskId);
+  if (!task) return;
+  $("#timeElapsed").textContent = msToClock(taskTime(task));
+  const running = !!task.timer_start;
+  $("#timeToggle").textContent = running ? t("timeStop") : t("timeStart");
+}
+function openTimeTrack(taskId) {
+  const task = tasks.find((x) => x.id === taskId);
+  if (!task) return;
+  timeTaskId = taskId;
+  $("#timeTask").textContent = `"${task.title}"`;
+  $("#timeStatus").textContent = "";
+  $("#timeManual").value = "";
+  timeElapsedUI();
+  openDialogSel("#timeDialog");
+  clearInterval(timeTick);
+  timeTick = setInterval(() => { if ($("#timeDialog").open) timeElapsedUI(); }, 1000);
+}
+$("#timeDialog").addEventListener("close", () => clearInterval(timeTick));
+async function toggleTimer() {
+  const task = tasks.find((x) => x.id === timeTaskId);
+  if (!task) return;
+  try {
+    if (task.timer_start) {
+      // stop: bank the elapsed time
+      const gained = Date.now() - new Date(task.timer_start).getTime();
+      await updateDoc(doc(col(groupId, "tasks"), timeTaskId), { time_ms: (task.time_ms || 0) + gained, timer_start: null, time_by: myOwner || null, updated_at: serverTimestamp(), updated_by: myOwner || null });
+      toast(t("timeStopped") + " " + msToClock(gained));
+    } else {
+      if (task.status === "done") { $("#timeStatus").textContent = t("timeDoneTask"); return; }
+      await updateDoc(doc(col(groupId, "tasks"), timeTaskId), { timer_start: now(), time_by: myOwner || null, updated_at: serverTimestamp(), updated_by: myOwner || null });
+      toast(t("timeStarted"));
+    }
+    timeElapsedUI();
+  } catch (err) { toast(t("saveErr")); }
+}
+async function addManualTime() {
+  const task = tasks.find((x) => x.id === timeTaskId);
+  const mins = parseInt($("#timeManual").value, 10);
+  if (!task || !mins || mins < 1) { $("#timeStatus").textContent = t("timeBadManual"); return; }
+  try {
+    await updateDoc(doc(col(groupId, "tasks"), timeTaskId), { time_ms: (task.time_ms || 0) + mins * 60000, time_by: myOwner || null, updated_at: serverTimestamp(), updated_by: myOwner || null });
+    $("#timeManual").value = "";
+    timeElapsedUI();
+    toast(`+${mins}m`);
+  } catch (err) { toast(t("saveErr")); }
+}
+const memberTime = (memberId) => tasks.filter((x) => x.time_by === memberId).reduce((sum, x) => sum + (x.time_ms || 0), 0);
+
+// ---------- Board automations ----------
 // ---------- Board automations ----------
 const msDoneSeen = new Set(); // milestone ids already celebrated (session)
 function runDoneAutomations(doneTask) {
@@ -2741,23 +2808,27 @@ function contribRows() {
   return members.map((m) => {
     const mine = tasks.filter((x) => x.owner_id === m.id);
     const done = mine.filter((x) => x.status === "done");
-    return { m, mine, done, pct: mine.length ? Math.round((done.length / mine.length) * 100) : 0 };
+    return { m, mine, done, pct: mine.length ? Math.round((done.length / mine.length) * 100) : 0, timeMs: memberTime(m.id) };
   });
 }
+const fmtHours = (ms) => {
+  const h = Math.floor(ms / 3600000), min = Math.round((ms % 3600000) / 60000);
+  return h ? `${h}h ${min}m` : `${min}m`;
+};
 function contribText(rows) {
   const lines = [`${t("contribTitle")} — ${groupName}`, ""];
-  for (const { m, mine, done, pct } of rows) {
-    lines.push(`${m.name}: ${done.length}/${mine.length} ${t("tasksDone")} (${pct}%)`);
-    done.forEach((x) => lines.push(`  - ${x.title}`));
+  for (const { m, mine, done, pct, timeMs } of rows) {
+    lines.push(`${m.name}: ${done.length}/${mine.length} ${t("tasksDone")} (${pct}%)${timeMs ? ` · ${t("timeTotalLbl")} ${fmtHours(timeMs)}` : ""}`);
+    done.forEach((x) => lines.push(`  - ${x.title}${x.time_ms ? ` (${fmtHours(x.time_ms)})` : ""}`));
     lines.push("");
   }
   return lines.join("\n").trim();
 }
 function openContrib() {
   const rows = contribRows();
-  $("#contribSummary").innerHTML = rows.map(({ m, mine, done, pct }) => `<div class="csRow">
-      <div class="csHead">${avatar(m)}<b>${esc(m.name)}</b><span class="bc">${done.length}/${mine.length} · ${pct}%</span></div>
-      ${done.length ? `<ul>${done.map((x) => `<li>${esc(x.title)}</li>`).join("")}</ul>` : `<p class="csNone">${t("noFinished")}</p>`}
+  $("#contribSummary").innerHTML = rows.map(({ m, mine, done, pct, timeMs }) => `<div class="csRow">
+      <div class="csHead">${avatar(m)}<b>${esc(m.name)}</b><span class="bc">${done.length}/${mine.length} · ${pct}%${timeMs ? ` · ⏱ ${fmtHours(timeMs)}` : ""}</span></div>
+      ${done.length ? `<ul>${done.map((x) => `<li>${esc(x.title)}${x.time_ms ? ` <small>(${fmtHours(x.time_ms)})</small>` : ""}</li>`).join("")}</ul>` : `<p class="csNone">${t("noFinished")}</p>`}
     </div>`).join("") || `<div class="empty">${t("noMembers")}</div>`;
   openDialogSel("#contribDialog");
 }
@@ -2992,6 +3063,8 @@ if (groupId) {
   $("#msAdd").onclick = addMilestone;
   $("#msList").addEventListener("click", (e) => { const del = e.target.closest("[data-ms-del]"); if (del) delMilestone(del.dataset.msDel); });
   $("#milestoneBar").addEventListener("click", (e) => { const chip = e.target.closest(".msChip"); if (chip) { showView("timeline"); } });
+  $("#timeToggle").onclick = toggleTimer;
+  $("#timeAdd").onclick = addManualTime;
   $("#notesEditBtn").onclick = async () => {
     if (!notesEditing) { notesEditing = true; renderNotes(); $("#notesText").focus(); }
     else {
