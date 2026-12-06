@@ -46,6 +46,25 @@ const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return nu
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 
 // ---------- Small UI helpers ----------
+// Inline SVG icons: one 16px stroke set for menus and toolbars (no emoji in buttons).
+const ICONS = {
+  split: '<path d="M4 5h8M4 9h5M4 13h8M11 9l3 3-3 3"/>',
+  share: '<circle cx="6" cy="12" r="2.5"/><circle cx="13" cy="6" r="2.5"/><circle cx="13" cy="18" r="2.5"/><path d="M8.2 10.8l2.6-3.4M8.2 13.2l2.6 3.4"/>',
+  eye: '<path d="M2 12s3-6 10-6 10 6 10 6-3 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/>',
+  digest: '<path d="M4 6h12M4 11h12M4 16h7"/><circle cx="17" cy="16" r="3"/>',
+  meet: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M8 9v6M13 9v4M16 12v3"/>',
+  health: '<path d="M12 20s-7-4.5-7-10a4 4 0 018-1.5A4 4 0 0119 10c0 5.5-7 10-7 10z"/>',
+  contrib: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  bell: '<path d="M6 9a6 6 0 0112 0c0 5 2 6 2 6H4s2-1 2-6"/><path d="M10 20a2 2 0 004 0"/>',
+  report: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h6M9 16h6"/>',
+  dup: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>',
+  minutes: '<path d="M5 4h11l3 3v13H5z"/><path d="M9 9h6M9 13h6M9 17h3"/>',
+  milestone: '<path d="M6 3v18M6 4h9l-2 3 2 3H6"/>',
+  stuck: '<path d="M12 3a6 6 0 00-3.5 10.9c.6.5.9 1 .9 1.6h5.2c0-.6.3-1.1.9-1.6A6 6 0 0012 3z"/><path d="M10 19h4"/>',
+  kaki: '<path d="M21 12a8 8 0 01-8 8H4l2.5-3A8 8 0 1121 12z"/>',
+};
+const icon = (name, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
 const initials = (n) => String(n || "?").trim().split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 const colorOf = (id) => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return "c" + (h % 6); };
 const avatar = (m) => m ? `<em class="av ${colorOf(m.id)}" title="${esc(m.name)}">${esc(initials(m.name))}</em>` : `<em class="av none" title="Unassigned">?</em>`;
@@ -477,6 +496,7 @@ function applyLang() {
   document.querySelectorAll("[data-i18n]").forEach((el) => { const v = STR[lang][el.dataset.i18n]; if (v !== undefined) el.textContent = v; });
   document.querySelectorAll("[data-i18n-ph]").forEach((el) => { const v = STR[lang][el.dataset.i18nPh]; if (v !== undefined) el.placeholder = v; });
   document.querySelectorAll("[data-i18n-aria]").forEach((el) => { const v = STR[lang][el.dataset.i18nAria]; if (v !== undefined) el.setAttribute("aria-label", v); });
+  if (typeof applyButtonIcons === "function") applyButtonIcons(); // re-apply icons after textContent resets them
   const btn = $("#langLbl"); if (btn) btn.textContent = lang === "bm" ? "EN" : "BM";
   $("#gNext").textContent = gIdx === document.querySelectorAll(".gSlide").length - 1 ? t("gotIt") : t("next");
 }
@@ -798,7 +818,7 @@ async function loadBoard() {
     unsubs.forEach((u) => { try { u(); } catch {} });
     document.body.classList.remove("boardLoading");
     bar?.classList.add("hidden");
-    $("#boardView").innerHTML = `<p class='card'>${t("loadError")}</p>`;
+    $("#boardView").innerHTML = `<p class='card stateErr'>${t("loadError")}</p>`;
   };
   try {
     // Listeners first: they attach immediately, and both register error callbacks
@@ -820,7 +840,7 @@ async function loadBoard() {
       getDoc(doc(fdb, "groups", groupId)),
       getDocs(query(col(groupId, "members"), orderBy("order"))),
     ]);
-    if (!gs.exists()) { fail(); $("#boardView").innerHTML = `<p class='card'>${t("boardNotFound")}</p>`; return; }
+    if (!gs.exists()) { fail(); $("#boardView").innerHTML = `<p class='card stateErr'>${t("boardNotFound")}</p>`; return; }
     const g = gs.data();
     members = ms.docs.map((d) => ({ id: d.id, ...d.data() }));
 
@@ -3270,6 +3290,18 @@ window.addEventListener("load", () => {
 // ---------- Start ----------
 // All init runs inside one guard: a throw anywhere must surface as a visible
 // error message, never a half-wired page that spins forever.
+// button icons: prepended inline SVGs (labels stay, emoji removed)
+function applyButtonIcons() {
+  const map = { aiBtn: "split", shareBtn: "share", viewShareBtn: "eye", icsBtn: "cal", digestBtn: "digest", meetBtn: "meet",
+    healthBtn2: "health", contribBtn2: "contrib", notifBtn: "bell", reportBtn: "report", dupBoardBtn: "dup",
+    minutesBtn: "minutes", weeklyBtn: "digest", milestonesBtn: "milestone", stuckBtn: "stuck" };
+  for (const [id, ic] of Object.entries(map)) {
+    const btn = document.getElementById(id);
+    if (!btn || !ic || btn.querySelector("svg")) continue; // already iconed
+    btn.textContent = btn.textContent.replace(/^[^\p{L}\p{N}]+\s*/u, "").trim();
+    btn.innerHTML = icon(ic) + "<span>" + btn.textContent + "</span>";
+  }
+}
 function startApp() {
 $("#langBtn").onclick = () => setLang(lang === "bm" ? "en" : "bm");
 applyLang();
@@ -3422,6 +3454,6 @@ if (groupId) {
 try { startApp(); } catch (e) {
   console.error(e);
   const view = $(groupId ? "#boardView" : "#createView") || document.body;
-  view.innerHTML = `<p class='card'>${t("loadError")}</p>`;
+  view.innerHTML = `<p class='card stateErr'>${t("loadError")}</p>`;
   document.body.classList.remove("boardLoading");
 }
