@@ -2676,6 +2676,10 @@ async function saveBoardEdits() {
     await b.commit();
     $("#editBoardDialog").close();
     toast(t("boardSaved"));
+    // apply the review-column change immediately (no live listener on the group doc)
+    groupMeta.has_review = $("#reviewToggle").checked;
+    document.querySelectorAll(".colReview, .tabReview").forEach((el) => el.classList.toggle("hidden", !groupMeta.has_review));
+    $(".board").classList.toggle("fourCols", groupMeta.has_review);
     if (useAI && orphans.length) await openReSplit(orphans, Object.values(kept), added);
     else location.reload(); // refresh members, avatars and owner lists from Firestore
   } catch (err) { $("#editBoardStatus").textContent = t("boardSaveErr") + err.message; openDialogSel("#editBoardDialog"); }
