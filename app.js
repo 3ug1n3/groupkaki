@@ -199,6 +199,7 @@ const STR = {
     colReview: "Review", reviewToggleLbl: "Add a Review column (work goes Doing → Review → Done)",
     sendReview: "Send to review", approve: "Approve ✓", sendBack: "Return", sentReview: "Sent for review",
     reviewerLbl: "Reviewer", emptyReview: "Nothing waiting for review. Send work here from Doing.",
+    viewWorkload: "Workload", effortLbl: "Effort", effortNone: "— none —", effort_S: "S · small (2h)", effort_M: "M · medium (4h)", effort_L: "L · large (8h)",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
   },
   bm: {
@@ -369,6 +370,7 @@ const STR = {
     colReview: "Semakan", reviewToggleLbl: "Tambah lajur Semakan (kerja pergi Sedang buat → Semakan → Siap)",
     sendReview: "Hantar semak", approve: "Luluskan ✓", sendBack: "Pulangkan", sentReview: "Dihantar untuk semakan",
     reviewerLbl: "Pemeriksa", emptyReview: "Tiada yang menunggu semakan. Hantar kerja di sini dari Sedang buat.",
+    viewWorkload: "Beban kerja", effortLbl: "Usaha", effortNone: "— tiada —", effort_S: "S · kecil (2j)", effort_M: "M · sederhana (4j)", effort_L: "L · besar (8j)",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
   },
 };
@@ -787,6 +789,10 @@ function render() {
               ${st === "review" ? `<label>${t("reviewerLbl")}<select class="edit" data-field="reviewer_id" data-id="${task.id}">
                 ${members.map((m) => `<option value="${m.id}" ${m.id === task.reviewer_id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}
               </select></label>` : ""}
+              <label>${t("effortLbl")}<select class="edit" data-field="effort" data-id="${task.id}">
+                <option value="">${t("effortNone")}</option>
+                ${["S", "M", "L"].map((s) => `<option value="${s}" ${task.effort === s ? "selected" : ""}>${t("effort_" + s)}</option>`).join("")}
+              </select></label>
               ${st !== "done" && task.owner_id ? `<button class="ghost" data-remind="${task.id}">${t("remindWA")}</button>` : ""}
               <button class="ghost" data-remind-me="${task.id}">${t("remindMe")}</button>
               <button class="ghost" data-comments="${task.id}">${t("commentsTitle")}${cN ? ` (${cN})` : ""}</button>
@@ -1307,9 +1313,11 @@ function showView(v) {
   const mobile = board.classList;
   board.classList.toggle("hidden", v !== "board");
   tabs.classList.toggle("hidden", v !== "board");
+  $("#wlView").classList.toggle("hidden", v !== "workload");
   if (v === "list") renderList();
   if (v === "calendar") renderCalendar();
   if (v === "timeline") renderTimeline();
+  if (v === "workload") renderWorkload();
 }
 $("#viewSwitch").addEventListener("click", (e) => {
   const b = e.target.closest(".vsBtn"); if (!b) return;
@@ -1423,11 +1431,50 @@ function renderTimeline() {
   $("#tlGrid").innerHTML = `<div class="tlRow tlHead"><span class="tlLabel"></span><div class="tlTrack tlTicks">${ticks}</div><span class="tlDate"></span></div>` + rows;
 }
 
+// ---------- Workload view ----------
+// Effort S=2h M=4h L=8h; a task's effort is spread evenly over the days from today to its deadline.
+const EFFORT_H = { S: 2, M: 4, L: 8 };
+function renderWorkload() {
+  const DAYS = 14;
+  let mine = tasks;
+  if (filters.member) mine = mine.filter((x) => x.owner_id === filters.member);
+  const today0 = today();
+  const dayISO = (i) => { const d = new Date(today0); d.setDate(d.getDate() + i); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-"); };
+  // load per member per day, in hours
+  const load = {};
+  for (const tk of mine) {
+    if (tk.status === "done") continue;
+    const h = EFFORT_H[tk.effort] || 2; // unestimated tasks count as S
+    let daysLeft = tk.deadline ? daysUntil(tk.deadline) : null;
+    if (daysLeft === null || daysLeft < 0) daysLeft = 0;
+    const span = Math.min(daysLeft + 1, DAYS); // spread over remaining days, capped at the window
+    if (span <= 0) continue;
+    const per = h / span;
+    for (let i = 0; i < span; i++) {
+      const key = (tk.owner_id || "none") + "|" + i;
+      load[key] = (load[key] || 0) + per;
+    }
+  }
+  let html = `<div class="wlRow wlHead"><span class="wlName"></span>${Array.from({ length: DAYS }, (_, i) =>
+    `<span class="wlDay">${new Date(dayISO(i) + "T00:00:00").toLocaleDateString(lang === "bm" ? "ms-MY" : "en-MY", { day: "numeric" })}</span>`).join("")}</div>`;
+  for (const m of members) {
+    const cells = Array.from({ length: DAYS }, (_, i) => {
+      const h = load[m.id + "|" + i] || 0;
+      const cls = h > 8 ? "over" : h > 5 ? "busy" : "";
+      return `<span class="wlCell ${cls}" title="${Math.round(h * 10) / 10}h">${h ? Math.round(h) + "h" : ""}</span>`;
+    }).join("");
+    const total = Array.from({ length: DAYS }, (_, i) => load[m.id + "|" + i] || 0).reduce((a, b) => a + b, 0);
+    html += `<div class="wlRow">${avatar(m)}<span class="wlName">${esc(m.name)} <small>${Math.round(total)}h</small></span><div class="wlTrack">${cells}</div></div>`;
+  }
+  $("#wlGrid").innerHTML = html || `<div class="empty">${t("noMembers")}</div>`;
+}
+
 // re-render whichever view is active when data changes
 function renderActiveView() {
   if (curView === "list") renderList();
   else if (curView === "calendar") renderCalendar();
   else if (curView === "timeline") renderTimeline();
+  else if (curView === "workload") renderWorkload();
 }
 
 // ---------- Priority, tags & filters ----------
