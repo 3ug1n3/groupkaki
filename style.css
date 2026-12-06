@@ -141,6 +141,44 @@ textarea{resize:vertical}
   .animNudge{animation:none;opacity:1}
 }
 
+/* ---------- Feature showcase ---------- */
+.showcase{margin:8px 0 32px}
+.showcase h2{font-size:clamp(24px,3vw,34px);margin:0 0 20px}
+.showGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.showTile{background:var(--paper);border:1px solid var(--line);border-radius:var(--r-lg);padding:20px;box-shadow:var(--shadow)}
+.showTile h3{font:800 16px var(--display);margin:14px 0 6px}
+.showTile p{margin:0;font-size:14px;color:var(--ink2);line-height:1.5}
+.showArt{height:110px;border-radius:var(--r-md);background:var(--soft2);position:relative;overflow:hidden;display:flex;flex-direction:column;
+  justify-content:center;gap:6px;padding:14px}
+/* split illustration */
+.saDoc{width:44px;height:56px;background:var(--paper);border:2px solid var(--ink);border-radius:6px;margin:0 auto}
+.saLine{height:4px;border-radius:2px;background:var(--ink3);opacity:.5;margin:0 auto}
+.saLine.l1{width:28px}.saLine.l2{width:20px}
+.saArrow{text-align:center;color:var(--blue);font-weight:800;line-height:1}
+.saTasks{height:22px;border-radius:6px;background:var(--soft-blue);border:1.5px solid var(--blue)}
+/* check illustration */
+.ckBadge{width:40px;height:40px;border-radius:50%;background:var(--ok-soft);color:var(--ok-ink);font:800 16px/40px var(--display);text-align:center;margin:0 auto}
+.ckLine{height:8px;border-radius:4px;background:var(--ok-soft)}
+.ckLine.ok{width:80%}.ckLine.miss{width:45%;background:var(--danger-soft)}
+/* rubric illustration */
+.ruRow1{display:flex;align-items:center;gap:8px}
+.ruRow1 b{font:800 11px var(--body);color:var(--ink2);flex:none;width:34px}
+.ruRow1 i{flex:1;height:8px;border-radius:4px;background:var(--hl)}
+/* radar illustration */
+.rdDot{width:16px;height:16px;border-radius:50%;background:var(--ink3);opacity:.5}
+.rdDot.hot{background:var(--margin);opacity:1}
+.rdPing{position:absolute;right:18px;top:16px;width:34px;height:34px;border-radius:50%;border:2px solid var(--margin);opacity:.4}
+/* report illustration */
+.rpPage{position:absolute;width:64px;height:80px;background:var(--paper);border:1.5px solid var(--ink);border-radius:4px;left:38px;top:16px}
+.rpPage.p2{left:50px;top:22px;border-color:var(--blue);z-index:1}
+.rpCheck{position:absolute;right:24px;bottom:20px;width:30px;height:30px;border-radius:50%;background:var(--done);color:var(--on-accent);
+  display:grid;place-items:center;font-weight:800;z-index:2}
+/* lang illustration */
+.lgPill{width:52px;height:30px;border-radius:999px;border:2px solid var(--line);text-align:center;font:800 13px/26px var(--body);color:var(--ink3);margin:0 auto}
+.lgPill.on{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
+@media (max-width:900px){.showGrid{grid-template-columns:1fr 1fr}}
+@media (max-width:640px){.showGrid{grid-template-columns:1fr}.showTile{padding:16px}}
+
 .homeGrid{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
 
 /* ---------- Avatars ---------- */
