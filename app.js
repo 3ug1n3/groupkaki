@@ -203,6 +203,7 @@ const STR = {
     linksTitle: "Attachments", linksNone: "No attachments yet. Paste a Google Drive, OneDrive or any link below.",
     linkTitlePh: "Title (optional)", linkAdd: "Add", linkBadUrl: "That doesn't look like a link — include https://",
     linkAdded: "Link attached", linkRemove: "Remove",
+    notifInbox: "Notifications", notifInboxTitle: "Since you last looked", notifEmpty: "You're all caught up. 🎉",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
   },
   bm: {
@@ -377,6 +378,7 @@ const STR = {
     linksTitle: "Lampiran", linksNone: "Belum ada lampiran. Tampal pautan Google Drive, OneDrive atau apa-apa di bawah.",
     linkTitlePh: "Tajuk (pilihan)", linkAdd: "Tambah", linkBadUrl: "Itu nampak bukan pautan — sertakan https://",
     linkAdded: "Pautan dilampirkan", linkRemove: "Buang",
+    notifInbox: "Pemberitahuan", notifInboxTitle: "Sejak anda lihat terakhir", notifEmpty: "Semua sudah dibaca. 🎉",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
   },
 };
@@ -698,6 +700,7 @@ async function loadBoard() {
     activity = snap.docs.map((d) => d.data());
     renderActivity();
     watchMyTasksMoved();
+    renderNotifs();
     if (snap.docs.length > 30) snap.docs.slice(30).forEach((d) => deleteDoc(d.ref).catch(() => {}));
   }, () => {}));
     let gs, ms;
@@ -1613,6 +1616,54 @@ function notesInput() {
   notesSaving = setTimeout(saveNotes, 1200); // autosave debounce
 }
 
+// ---------- Notifications inbox ----------
+// Items from the activity log + comments since last seen, relevant to me:
+// @mentions, comments on my tasks, tasks assigned to me, status changes on my tasks.
+const seenKey = () => "gk_seen_" + groupId;
+function myNotifs() {
+  if (!myOwner) return [];
+  const seen = lsGet(seenKey());
+  const since = seen ? new Date(seen) : new Date(Date.now() - 7 * 86400000); // default: last week
+  const out = [];
+  for (const a of activity) {
+    if (new Date(a.at) < since) continue;
+    const actorId = members.find((m) => m.name === a.who)?.id;
+    if (actorId === myOwner) continue; // my own actions aren't notifications
+    const tk = tasks.find((x) => x.title === a.task);
+    const isMine = tk && tk.owner_id === myOwner;
+    if (a.what === "assigned" && isMine) out.push({ icon: "👤", text: `${a.who} ${t("act_assigned", a)}`, at: a.at });
+    else if ((a.what === "moved" || a.what === "done" || a.what === "reopened") && isMine) out.push({ icon: a.what === "done" ? "✅" : "↔️", text: `${a.who} ${t("act_" + a.what, a)}`, at: a.at });
+  }
+  for (const c of allComments) {
+    if (new Date(c.at) < since) continue;
+    const actorId = members.find((m) => m.name === c.who)?.id;
+    if (actorId === myOwner) continue;
+    const tk = tasks.find((x) => x.id === c.task_id);
+    if (!tk || tk.owner_id !== myOwner) {
+      // still notify if I'm @mentioned
+      if (!commentMentions(c.text).some((n) => members.find((m) => m.id === myOwner)?.name.toLowerCase().includes(n))) continue;
+    }
+    out.push({ icon: "💬", text: `${c.who}: ${c.text.slice(0, 60)}`, at: c.at });
+  }
+  return out.sort((x, y) => new Date(y.at) - new Date(x.at)).slice(0, 20);
+}
+function renderNotifs() {
+  const dot = $("#notifDot"), list = $("#notifList");
+  if (!dot || !list) return;
+  const items = groupId ? myNotifs() : [];
+  dot.classList.toggle("hidden", !items.length);
+  dot.textContent = items.length > 9 ? "9+" : String(items.length);
+  list.innerHTML = items.length ? items.map((n) => `<div class="ntfRow">
+      <span>${n.icon}</span><p>${esc(n.text)}</p><small>${esc(relWhen(new Date(n.at)))}</small>
+    </div>`).join("") : `<div class="empty">${t("notifEmpty")}</div>`;
+}
+// mark seen when the panel opens
+$("#notifPanel").addEventListener("toggle", () => {
+  if ($("#notifPanel").open) { lsSet(seenKey(), now()); renderNotifs(); }
+});
+document.addEventListener("click", (e) => { const np = $("#notifPanel"); if (np?.open && !np.contains(e.target)) np.removeAttribute("open"); });
+
+// ---------- Link attachments ----------
 // ---------- Link attachments ----------
 let linksTaskId = null;
 const faviconOf = (url) => {
@@ -1715,6 +1766,7 @@ function watchComments() {
     taskCommentCounts = counts;
     renderComments(); // refresh the open dialog's list, if open
     render(); // refresh the count chips on cards
+    renderNotifs();
   }, () => {});
 }
 function renderComments() {

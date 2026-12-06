@@ -21,6 +21,13 @@
     <a href="./" class="logo"><span class="logoMark" aria-hidden="true">GK</span>Group<b>Kaki</b></a>
     <div id="authBox">
       <button id="installBtn" class="ghost small hidden" data-i18n="installApp">Install app</button>
+      <details id="notifPanel" class="notifPanel">
+        <summary aria-haspopup="menu" aria-label="Notifications" data-i18n-aria="notifInbox">🔔<span id="notifDot" class="notifDot hidden"></span></summary>
+        <div class="menu notifMenu">
+          <small data-i18n="notifInboxTitle">Since you last looked</small>
+          <div id="notifList"></div>
+        </div>
+      </details>
       <span id="userBox" class="hidden"><img id="userPic" alt="" /><span id="userName"></span></span>
       <button id="signInBtn" class="ghost small hidden" data-i18n="signIn">Sign in with Google</button>
       <details id="userMenu" class="userMenu">
