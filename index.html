@@ -260,6 +260,13 @@
       <p class="hint" data-i18n="reportHint">Pick and order the saved parts, then download one .docx with everything.</p>
       <div id="reportParts"></div>
       <label class="chk"><input type="checkbox" id="reportSmooth" /> <span data-i18n="reportSmoothLbl">Let AI smooth the transitions</span></label>
+      <details id="simWrap" class="pasteAlt">
+        <summary data-i18n="simTitle">Check parts don't overlap (plagiarism risk)</summary>
+        <p class="hint" data-i18n="simHint">Compares the saved parts with each other and flags sections that are too similar — catch it before the lecturer does.</p>
+        <button id="simGo" type="button" class="small" data-i18n="simGo">Run overlap check</button>
+        <p id="simStatus" class="hint"></p>
+        <div id="simResult"></div>
+      </details>
       <details id="rubricWrap" class="pasteAlt">
         <summary data-i18n="rubricTitle">Check marks against the rubric first</summary>
         <label class="drop" id="rubricDrop">

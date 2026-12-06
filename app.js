@@ -156,6 +156,10 @@ const STR = {
     remindMe: "Remind me", remindWhen: "When? (date and time, e.g. 2026-12-10 14:30)", remindBadTime: "Pick a time in the future.",
     remindSet: "OK — I'll remind you then.",
     moveUp: "Move up", moveDown: "Move down", taskCardHint: "Task card", skipToBoard: "Skip to board",
+    simTitle: "Check parts don't overlap (plagiarism risk)", simHint: "Compares the saved parts with each other and flags sections that are too similar — catch it before the lecturer does.",
+    simGo: "Run overlap check", simNeedTwo: "Pick at least two parts to compare.", simRunning: "Comparing parts…",
+    simExplain: "Similarity between each pair of parts. Under 12% is normal; 25%+ means real overlap.",
+    simHigh: "too similar", simWarn: "Heads up — some parts overlap heavily. Rewrite them before submitting.",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
   },
   bm: {
@@ -283,6 +287,10 @@ const STR = {
     remindMe: "Ingatkan saya", remindWhen: "Bila? (tarikh dan masa, cth. 2026-12-10 14:30)", remindBadTime: "Pilih masa pada masa hadapan.",
     remindSet: "OK — saya akan ingatkan anda ketika itu.",
     moveUp: "Naikkan", moveDown: "Turunkan", taskCardHint: "Kad tugasan", skipToBoard: "Langkau ke papan",
+    simTitle: "Semak bahagian tak bertindih (risiko plagiarisme)", simHint: "Bandingkan bahagian yang disimpan antara satu sama lain dan tandakan seksyen yang terlalu serupa — kesan sebelum pensyarah.",
+    simGo: "Jalankan semakan bertindih", simNeedTwo: "Pilih sekurang-kurangnya dua bahagian untuk dibandingkan.", simRunning: "Membandingkan bahagian…",
+    simExplain: "Kesamaan antara setiap pasangan bahagian. Bawah 12% adalah biasa; 25% ke bermakna bertindih sebenar.",
+    simHigh: "terlalu serupa", simWarn: "Perhatian — sesetengah bahagian bertindih banyak. Tulis semula sebelum hantar.",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
   },
 };
@@ -1005,6 +1013,7 @@ function openReport() {
   renderReportParts();
   $("#reportSmooth").checked = false;
   $("#rubricStatus").textContent = ""; $("#rubricResult").innerHTML = "";
+  $("#simStatus").textContent = ""; $("#simResult").innerHTML = "";
   $("#rubricText").value = groupMeta.rubric_text || "";
   $("#rubricDrop").classList.remove("has");
   $("#rubricDropTitle").textContent = t("rubricDropTitle");
@@ -1086,6 +1095,45 @@ async function buildReport() {
     toast(t("reportDone"));
   } catch (err) { $("#reportStatus").textContent = err.message || t("reportSmoothFail"); }
   finally { $("#reportGo").disabled = false; }
+}
+
+// ---------- Similarity pre-check between members' parts ----------
+// Shingle-based Jaccard similarity, fully client-side. 5-word shingles catch copied sentences
+// while ignoring normal technical vocabulary that every part must use.
+function shingles(text, n = 5) {
+  const words = text.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
+  const out = new Set();
+  for (let i = 0; i + n <= words.length; i++) out.add(words.slice(i, i + n).join(" "));
+  return out;
+}
+function similarity(a, b) {
+  const A = shingles(a), B = shingles(b);
+  if (!A.size || !B.size) return 0;
+  let inter = 0;
+  for (const s of A) if (B.has(s)) inter++;
+  return inter / (A.size + B.size - inter);
+}
+function runSimilarityCheck() {
+  const chosen = reportParts.filter((p) => p.include);
+  if (chosen.length < 2) { $("#simStatus").textContent = t("simNeedTwo"); return; }
+  $("#simStatus").textContent = t("simRunning");
+  const pairs = [];
+  for (let i = 0; i < chosen.length; i++) for (let j = i + 1; j < chosen.length; j++) {
+    pairs.push({ a: chosen[i], b: chosen[j], score: similarity(chosen[i].text, chosen[j].text) });
+  }
+  pairs.sort((x, y) => y.score - x.score);
+  const rows = pairs.map((p) => {
+    const pct = Math.round(p.score * 100);
+    const cls = p.score >= 0.25 ? "bad" : p.score >= 0.12 ? "mid" : "ok";
+    return `<div class="simRow ${cls}">
+      <span class="simPair">${esc(p.a.title)} ↔ ${esc(p.b.title)}</span>
+      <b>${pct}%</b>
+      ${cls !== "ok" ? `<small>${t("simHigh")}</small>` : ""}
+    </div>`;
+  }).join("");
+  $("#simStatus").textContent = "";
+  $("#simResult").innerHTML = `<p class="hint">${t("simExplain")}</p>` + rows;
+  if (pairs.some((p) => p.score >= 0.25)) toast(t("simWarn"));
 }
 
 // ---------- AI rubric check for the final report ----------
@@ -1905,6 +1953,7 @@ if (groupId) {
   $("#reportBtn").onclick = openReport;
   $("#reportGo").onclick = buildReport;
   $("#rubricGo").onclick = runRubricCheck;
+  $("#simGo").onclick = runSimilarityCheck;
   $("#rubricFile").addEventListener("change", (e) => onRubricFilePicked(e.target.files[0]));
   ["dragover", "dragleave", "drop"].forEach((ev) => $("#rubricDrop").addEventListener(ev, (e) => {
     e.preventDefault(); $("#rubricDrop").classList.toggle("over", ev === "dragover");
