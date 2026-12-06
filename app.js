@@ -185,6 +185,9 @@ const STR = {
     depsPick: "Waits on", depsNone: "— nothing (not blocked) —", depsCycle: "That would create a circular wait — pick another task.",
     depsSaved: "Dependency saved", blockedToast: "This task is blocked — finish what it's waiting on first.",
     clAddPh: "Add a subtask, e.g. Find 3 references", clAddBtn: "Add",
+    notesTitle: "Group notes", notesHint2: "references, ideas, links", notesEmpty: "No notes yet — add references, ideas and links here.",
+    notesEdit: "Edit", notesDone: "Done", notesPh: "Shared notes… **bold** # heading - list item [link](https://…)",
+    notesSavedHint: "saves automatically as you type",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
   },
   bm: {
@@ -341,6 +344,9 @@ const STR = {
     depsPick: "Menunggu pada", depsNone: "— tiada (tidak disekat) —", depsCycle: "Itu akan mencipta tunggu membulat — pilih tugasan lain.",
     depsSaved: "Kebergantungan disimpan", blockedToast: "Tugasan ini disekat — siapkan apa yang ditunggu dahulu.",
     clAddPh: "Tambah subtugasan, cth. Cari 3 rujukan", clAddBtn: "Tambah",
+    notesTitle: "Nota kumpulan", notesHint2: "rujukan, idea, pautan", notesEmpty: "Belum ada nota — tambah rujukan, idea dan pautan di sini.",
+    notesEdit: "Sunting", notesDone: "Selesai", notesPh: "Nota kongsi… **tebal** # tajuk - senarai [pautan](https://…)",
+    notesSavedHint: "simpan secara automatik semasa anda menaip",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
   },
 };
@@ -631,6 +637,7 @@ async function loadBoard() {
     finish(); // covers tasks-arrived-first; no-op if finish already ran
     showColTab(document.querySelector("#colTabs .tab.on")?.dataset.tab || "todo"); // mobile tabs start on the current tab
     watchComments();
+    watchNotes();
     applyFiltersUI();
     rememberBoard(groupId, g.name, g.subject, g.due_date);
   } catch (e) {
@@ -1348,6 +1355,52 @@ function applyFiltersUI() {
 function renderTagsEditor(el, task) {
   el.innerHTML = TAGS.map((x) => `<label class="tgPick"><input type="checkbox" data-tag="${x}" ${Array.isArray(task.tags) && task.tags.includes(x) ? "checked" : ""} /><span>${t("tag_" + x)}</span></label>`).join("");
 }
+// ---------- Shared group notes ----------
+// One markdown-ish doc per board, live-updated. Rendered read-only with an Edit toggle.
+let notesText = "", notesEditing = false, notesSaving = null;
+const notesDoc = () => doc(fdb, "groups", groupId, "notes", "main");
+function mdRender(src) {
+  // escape first, then apply a tiny safe markdown subset: # headings, **bold**, - lists, links, ``` blocks
+  const esc1 = esc(src);
+  const blocks = esc1.split(/```/);
+  return blocks.map((block, i) => i % 2
+    ? `<pre class="mdPre">${block.trim()}</pre>`
+    : block.split(/\n{2,}/).map((para) => {
+        const lines = para.split("\n").filter(Boolean);
+        if (!lines.length) return "";
+        if (/^# /.test(lines[0])) return `<h3>${lines[0].slice(2)}</h3>` + lines.slice(1).join("<br>");
+        if (lines.every((l) => /^- /.test(l))) return `<ul>${lines.map((l) => `<li>${l.slice(2)}</li>`).join("")}</ul>`;
+        return `<p>${lines.join("<br>")}</p>`;
+      }).join("")
+      .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+  ).join("");
+}
+function renderNotes() {
+  $("#notesView").innerHTML = notesText ? mdRender(notesText) : `<div class="empty">${t("notesEmpty")}</div>`;
+  $("#notesText").value = notesText;
+  document.querySelector(".notesEditWrap").classList.toggle("editing", notesEditing);
+  $("#notesEditBtn").textContent = notesEditing ? t("notesDone") : t("notesEdit");
+}
+function watchNotes() {
+  onSnapshot(notesDoc(), (snap) => {
+    const data = snap.exists() ? snap.data() : {};
+    // don't clobber the textarea while this user is typing; refresh the rendered view only
+    if (!notesEditing) {
+      notesText = data.text || "";
+      $("#notesView").innerHTML = notesText ? mdRender(notesText) : `<div class="empty">${t("notesEmpty")}</div>`;
+    }
+  }, () => {});
+}
+async function saveNotes() {
+  notesText = $("#notesText").value;
+  try { await setDoc(notesDoc(), { text: notesText.slice(0, 60000), updated_at: now() }); } catch {}
+}
+function notesInput() {
+  clearTimeout(notesSaving);
+  notesSaving = setTimeout(saveNotes, 1200); // autosave debounce
+}
+
 // ---------- Task dependencies (waiting on) ----------
 let depsTaskId = null;
 function openDeps(taskId) {
@@ -2385,6 +2438,18 @@ if (groupId) {
   $("#commentSend").onclick = sendComment;
   $("#commentsClose").onclick = () => { commentsTaskId = null; $("#commentsDialog").close(); };
   $("#depsSave").onclick = saveDeps;
+  $("#notesEditBtn").onclick = async () => {
+    if (!notesEditing) { notesEditing = true; renderNotes(); $("#notesText").focus(); }
+    else {
+      notesEditing = false;
+      await saveNotes();
+      notesText = $("#notesText").value;
+      $("#notesView").innerHTML = notesText ? mdRender(notesText) : `<div class="empty">${t("notesEmpty")}</div>`;
+      $("#notesEditBtn").textContent = t("notesEdit");
+      document.querySelector(".notesEditWrap").classList.toggle("editing", false);
+    }
+  };
+  $("#notesText").addEventListener("input", notesInput);
   ["#filterPrio", "#filterTag", "#filterMember"].forEach((s) => $(s)?.addEventListener("change", (e) => {
     filters = { prio: $("#filterPrio").value, tag: $("#filterTag").value, member: $("#filterMember").value };
     render();

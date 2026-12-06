@@ -319,6 +319,25 @@ dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:16px 
   .listTable td:nth-child(4){display:none}
 }
 
+/* ---------- Shared group notes ---------- */
+.notesCard summary{display:flex;align-items:baseline;gap:10px;cursor:pointer;list-style:none}
+.notesCard summary::-webkit-details-marker{display:none}
+.notesCard summary h2{margin:0;font-size:20px;flex:none}
+.notesCard summary small{color:var(--ink3);font-weight:400}
+.notesBody{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.notesView{min-height:60px}
+.notesView p{margin:0 0 8px;color:var(--ink2);line-height:1.5}
+.notesView h3{font:800 16px var(--display);margin:10px 0 6px}
+.notesView ul{margin:0 0 8px;padding-left:20px;color:var(--ink2)}
+.notesView a{color:var(--blue)}
+.mdPre{background:var(--soft2);border:1px solid var(--line);border-radius:var(--r-sm);padding:10px;overflow:auto;
+  font:13px/1.4 ui-monospace,monospace;color:var(--ink2);white-space:pre-wrap}
+.notesEditWrap textarea{margin:0;display:none}
+.notesEditWrap.editing textarea{display:block}
+.notesEditWrap.editing .notesView{display:none}
+.notesBar{display:flex;align-items:center;gap:10px}
+.notesBar small{flex:1;color:var(--ink3);font-weight:400}
+
 /* ---------- Dependencies ---------- */
 .depChip{display:inline-grid;place-items:center;min-width:74px;height:22px;padding:0 8px;margin-left:6px;border-radius:999px;
   font:700 11px/1 var(--body);flex:none;cursor:help}

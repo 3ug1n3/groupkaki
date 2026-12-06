@@ -214,6 +214,20 @@
       <div id="activityList"></div>
     </details>
 
+    <details id="notesCard" class="card notesCard">
+      <summary><h2 data-i18n="notesTitle">Group notes</h2><small data-i18n="notesHint2">references, ideas, links</small></summary>
+      <div class="notesBody">
+        <div id="notesView" class="notesView md"></div>
+        <div class="notesEditWrap">
+          <textarea id="notesText" rows="10" data-i18n-ph="notesPh"></textarea>
+          <div class="notesBar">
+            <small data-i18n="notesSavedHint">saves automatically as you type · **bold** # heading - list</small>
+            <button id="notesEditBtn" class="ghost small" data-i18n="notesEdit">Edit</button>
+          </div>
+        </div>
+      </div>
+    </details>
+
     <section class="card">
       <h2 data-i18n="whoDone">Who has done their part</h2>
       <div id="contrib"></div>
