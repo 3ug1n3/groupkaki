@@ -319,6 +319,27 @@ dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:16px 
   .listTable td:nth-child(4){display:none}
 }
 
+/* ---------- My work dashboard ---------- */
+.myWork{margin-bottom:20px}
+.myWorkSetup .myWorkRow{display:flex;gap:8px;max-width:420px}
+.myWorkSetup input{margin:0;flex:1}
+.mwIdentity{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mwGroup{margin:10px 0}
+.mwGroup h3{font:800 13px var(--display);text-transform:uppercase;letter-spacing:.05em;color:var(--ink2);
+  display:flex;align-items:center;gap:8px;margin:0 0 6px}
+.mwCount{background:var(--soft2);border-radius:999px;padding:1px 8px;font:700 12px var(--body)}
+.mwGroup.danger h3,.mwGroup.danger .mwCount{color:var(--danger-ink)}
+.mwGroup.danger .mwCount{background:var(--danger-soft)}
+.mwGroup.warn .mwCount{background:var(--warn-soft);color:var(--warn-ink)}
+.mwGroup.blue .mwCount{background:var(--soft-blue);color:var(--blue)}
+.mwItem{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:var(--r-sm);text-decoration:none;color:var(--ink);
+  border:1px solid var(--rule);margin-bottom:4px;background:var(--paper)}
+.mwItem:hover{background:var(--hl-soft);border-color:var(--ink)}
+.mwBoard{flex:none;font:700 11px var(--body);background:var(--soft2);color:var(--ink2);border-radius:999px;padding:3px 8px;max-width:34%;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mwTitle{flex:1;min-width:0;font-weight:700;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mwDue{flex:none;font-size:12px;color:var(--ink3);font-weight:700}
+
 /* ---------- Weekly summary ---------- */
 .wkRow{padding:10px 0;border-top:1px solid var(--rule)}
 .wkRow:first-child{border-top:0}

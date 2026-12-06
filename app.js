@@ -191,6 +191,11 @@ const STR = {
     weeklyBtn: "What happened this week?", weeklyTitle: "What happened this week?", weeklyReading: "Reading the week's activity…",
     weeklyDoneL: "Done this week", weeklyProgL: "Progress", weeklyRiskL: "Risks", weeklyNextL: "Next steps",
     notesConflict: "Someone else changed the notes while you were editing. Cancel and re-open to see their version, or OK to overwrite with yours.",
+    myWorkTitle: "My work", myWorkHint: "Everything assigned to you across all your boards.",
+    myWorkPickName: "Tell GroupKaki your name and it will find your tasks on every board you've opened.",
+    myWorkNamePh: "Your name (as it appears on your boards)", myWorkGo: "Find my tasks",
+    myWorkFor: "Showing tasks for", myWorkChange: "Not you?", myWorkNone: "No open tasks assigned to you. Nice — go makan. 🍜",
+    grpOverdue: "Overdue", grpToday: "Due today", grpThisWeek: "This week", grpLater: "Later",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
   },
   bm: {
@@ -353,6 +358,11 @@ const STR = {
     weeklyBtn: "Apa berlaku minggu ini?", weeklyTitle: "Apa berlaku minggu ini?", weeklyReading: "Membaca aktiviti minggu ini…",
     weeklyDoneL: "Siap minggu ini", weeklyProgL: "Kemajuan", weeklyRiskL: "Risiko", weeklyNextL: "Langkah seterusnya",
     notesConflict: "Seseorang mengubah nota semasa anda menyunting. Batal dan buka semula untuk lihat versi mereka, atau OK untuk tulis ganti dengan versi anda.",
+    myWorkTitle: "Kerja saya", myWorkHint: "Semua yang diberikan kepada anda merentas semua papan anda.",
+    myWorkPickName: "Beritahu GroupKaki nama anda dan ia akan cari tugasan anda di setiap papan yang anda buka.",
+    myWorkNamePh: "Nama anda (seperti pada papan anda)", myWorkGo: "Cari tugasan saya",
+    myWorkFor: "Menunjukkan tugasan untuk", myWorkChange: "Bukan anda?", myWorkNone: "Tiada tugasan terbuka untuk anda. Bagus — pergi makan. 🍜",
+    grpOverdue: "Lewat", grpToday: "Hari ini", grpThisWeek: "Minggu ini", grpLater: "Kemudian",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
   },
 };
@@ -412,6 +422,65 @@ async function showMyBoards() {
       <button class="ghost forget" data-forget="${esc(b.id)}" title="Remove from my list" aria-label="Remove from my list">✕</button>
     </div>`;
   }).join("") : `<div class="empty">${t("noBoards")}</div>`;
+}
+
+// ---------- My work dashboard (all boards, home page) ----------
+async function renderMyWork() {
+  const wrap = $("#myWorkGroups");
+  if (!wrap || groupId) return;
+  $("#myWork").classList.remove("hidden");
+  let identity = lsGet("gk_mywork_name");
+  if (!identity) {
+    wrap.innerHTML = `<div class="myWorkSetup">
+      <p class="hint">${t("myWorkPickName")}</p>
+      <div class="myWorkRow"><input id="myWorkName" placeholder="${t("myWorkNamePh")}" /><button id="myWorkGo" class="small" type="button">${t("myWorkGo")}</button></div>
+    </div>`;
+    $("#myWorkGo").onclick = async () => {
+      const v = $("#myWorkName").value.trim();
+      if (!v) return;
+      lsSet("gk_mywork_name", v);
+      await renderMyWork();
+    };
+    return;
+  }
+  const boards = await getMyBoards();
+  const buckets = { overdue: [], today: [], week: [], later: [] };
+  for (const b of boards.slice(0, 12)) {
+    try {
+      const [ts, ms] = await Promise.all([
+        getDocs(query(collection(fdb, "groups", b.id, "tasks"))),
+        getDocs(query(collection(fdb, "groups", b.id, "members"))),
+      ]);
+      const myId = ms.docs.map((d) => ({ id: d.id, ...d.data() })).find((m) => m.name.toLowerCase() === identity.toLowerCase())?.id;
+      if (!myId) continue;
+      ts.forEach((d) => {
+        const tk = { id: d.id, ...d.data() };
+        if (tk.status === "done" || tk.owner_id !== myId) return;
+        const days = tk.deadline ? daysUntil(tk.deadline) : null;
+        const item = { board: b, tk };
+        if (days === null || days > 14) buckets.later.push(item);
+        else if (days < 0) buckets.overdue.push(item);
+        else if (days === 0) buckets.today.push(item);
+        else if (days <= 7) buckets.week.push(item);
+        else buckets.later.push(item);
+      });
+    } catch { continue; }
+  }
+  const order = [["overdue", "grpOverdue", "danger"], ["today", "grpToday", "warn"], ["week", "grpThisWeek", "blue"], ["later", "grpLater", ""]];
+  wrap.innerHTML = `<p class="hint mwIdentity">${t("myWorkFor")} <b>${esc(identity)}</b> · <button id="myWorkChange" class="ghost small" type="button">${t("myWorkChange")}</button></p>` +
+    order.map(([key, lbl, cls]) => {
+      const items = buckets[key];
+      if (!items.length) return "";
+      return `<div class="mwGroup ${cls}">
+        <h3>${t(lbl)} <span class="mwCount">${items.length}</span></h3>
+        ${items.map(({ board, tk }) => `<a class="mwItem" href="?g=${encodeURIComponent(board.id)}">
+          <span class="mwBoard">${esc(board.name)}</span>
+          <span class="mwTitle">${esc(tk.title)}</span>
+          ${tk.deadline ? `<span class="mwDue">${fmtDate(tk.deadline)}</span>` : ""}
+        </a>`).join("")}
+      </div>`;
+    }).join("") || `<div class="empty">${t("myWorkNone")}</div>`;
+  $("#myWorkChange")?.addEventListener("click", async () => { lsSet("gk_mywork_name", ""); await renderMyWork(); });
 }
 
 // ---------- Google sign-in ----------
@@ -2579,6 +2648,7 @@ if (groupId) {
   $("#boardList").addEventListener("click", (e) => { const b = e.target.closest("[data-forget]"); if (b) forgetBoard(b.dataset.forget); });
   $("#createForm").addEventListener("submit", createGroup);
   $("#demoBtn").onclick = createDemoBoard;
+  renderMyWork();
 }
 }
 try { startApp(); } catch (e) {
