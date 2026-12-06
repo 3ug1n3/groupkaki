@@ -325,6 +325,13 @@ dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:16px 
   .listTable td:nth-child(4){display:none}
 }
 
+/* ---------- Link attachments ---------- */
+.lnkRow{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--rule);font-size:14px}
+.lnkRow:first-child{border-top:0}
+.lnkRow img{flex:none;border-radius:4px}
+.lnkRow a{flex:1;min-width:0;color:var(--blue);font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lnkRow .ghost{flex:none;padding:4px 10px}
+
 /* ---------- Workload view ---------- */
 .wlView{background:var(--paper);border:1px solid var(--line);border-radius:var(--r-lg);padding:14px;margin-bottom:24px;overflow:auto}
 .wlGrid{display:flex;flex-direction:column;gap:6px;min-width:640px}

@@ -200,6 +200,9 @@ const STR = {
     sendReview: "Send to review", approve: "Approve ✓", sendBack: "Return", sentReview: "Sent for review",
     reviewerLbl: "Reviewer", emptyReview: "Nothing waiting for review. Send work here from Doing.",
     viewWorkload: "Workload", effortLbl: "Effort", effortNone: "— none —", effort_S: "S · small (2h)", effort_M: "M · medium (4h)", effort_L: "L · large (8h)",
+    linksTitle: "Attachments", linksNone: "No attachments yet. Paste a Google Drive, OneDrive or any link below.",
+    linkTitlePh: "Title (optional)", linkAdd: "Add", linkBadUrl: "That doesn't look like a link — include https://",
+    linkAdded: "Link attached", linkRemove: "Remove",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
   },
   bm: {
@@ -371,6 +374,9 @@ const STR = {
     sendReview: "Hantar semak", approve: "Luluskan ✓", sendBack: "Pulangkan", sentReview: "Dihantar untuk semakan",
     reviewerLbl: "Pemeriksa", emptyReview: "Tiada yang menunggu semakan. Hantar kerja di sini dari Sedang buat.",
     viewWorkload: "Beban kerja", effortLbl: "Usaha", effortNone: "— tiada —", effort_S: "S · kecil (2j)", effort_M: "M · sederhana (4j)", effort_L: "L · besar (8j)",
+    linksTitle: "Lampiran", linksNone: "Belum ada lampiran. Tampal pautan Google Drive, OneDrive atau apa-apa di bawah.",
+    linkTitlePh: "Tajuk (pilihan)", linkAdd: "Tambah", linkBadUrl: "Itu nampak bukan pautan — sertakan https://",
+    linkAdded: "Pautan dilampirkan", linkRemove: "Buang",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
   },
 };
@@ -760,6 +766,8 @@ function render() {
       const clChip = Array.isArray(task.checklist) && task.checklist.length ? `<span class="clChip ${viewOnly ? "" : "link"} ${cl === task.checklist.length ? "ok" : ""}">${cl}/${task.checklist.length}</span>` : "";
       const cN = taskCommentCounts[task.id] || 0;
       const cChip = cN ? `<span class="cChip" title="${t("commentsTitle")}">💬 ${cN}</span>` : "";
+      const lN = Array.isArray(task.links) ? task.links.length : 0;
+      const lChip = lN ? `<span class="cChip lChip" title="${t("linksTitle")}">📎 ${lN}</span>` : "";
       const flag = prioFlag(task.priority);
       const tagsRow = tagChips(task.tags);
       const dep = task.depends_on ? tasks.find((x) => x.id === task.depends_on) : null;
@@ -767,7 +775,7 @@ function render() {
       const blocked = task.depends_on && !depDone;
       const depChip = task.depends_on ? `<span class="depChip ${depDone ? "ok" : "blocked"}" title="${esc(dep?.title || "")}">${depDone ? "✓ " : "⛔ "}${t("waitingOnShort")}</span>` : "";
       return `<article class="task ${late ? "overdue" : ""} ${blocked ? "blockedCard" : ""}" data-id="${task.id}" tabindex="0" aria-label="${esc(task.title)}">
-        <p>${esc(task.title)}${flag}${depChip}${badge}${clChip}${cChip}</p>
+        <p>${esc(task.title)}${flag}${depChip}${badge}${clChip}${cChip}${lChip}</p>
         ${tagsRow ? `<div class="tagRow">${tagsRow}</div>` : ""}
         <div class="tRow">
           <label class="owner">${avatar(m)}<span>${esc(m ? m.name : t("unassigned"))}</span>
@@ -797,6 +805,7 @@ function render() {
               <button class="ghost" data-remind-me="${task.id}">${t("remindMe")}</button>
               <button class="ghost" data-comments="${task.id}">${t("commentsTitle")}${cN ? ` (${cN})` : ""}</button>
               <button class="ghost" data-deps="${task.id}">${t("waitingOn")}</button>
+              <button class="ghost" data-links="${task.id}">${t("linksTitle")}${lN ? ` (${lN})` : ""}</button>
               ${st === "doing" ? `<button class="ghost" data-id="${task.id}" data-to="todo">${t("moveBack")}</button>` : ""}
               <button class="ghost" data-check="${task.id}">${t("checkMyWork")}</button>
               <button class="ghost" data-breakdown="${task.id}">${t("breakItDown")}</button>
@@ -893,7 +902,14 @@ async function addTask(e) {
 
 async function onBoardClick(e) {
   const chip = e.target.closest(".clChip, .cChip");
-  if (chip) { const card = chip.closest("article.task"); if (card) { chip.classList.contains("cChip") ? openComments(card.dataset.id) : openChecklist(card.dataset.id, false); return; } }
+  if (chip) {
+    const card = chip.closest("article.task");
+    if (card) {
+      if (chip.classList.contains("lChip")) { openLinks(card.dataset.id); return; }
+      if (chip.classList.contains("cChip")) { openComments(card.dataset.id); return; }
+      openChecklist(card.dataset.id, false); return;
+    }
+  }
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.to) {
     const task = tasks.find((x) => x.id === b.dataset.id);
@@ -931,6 +947,8 @@ async function onBoardClick(e) {
     openComments(b.dataset.comments);
   } else if (b.dataset.deps) {
     openDeps(b.dataset.deps);
+  } else if (b.dataset.links) {
+    openLinks(b.dataset.links);
   } else if (b.dataset.breakdown) {
     openChecklist(b.dataset.breakdown, true);
   } else if (b.dataset.cl) {
@@ -1595,6 +1613,65 @@ function notesInput() {
   notesSaving = setTimeout(saveNotes, 1200); // autosave debounce
 }
 
+// ---------- Link attachments ----------
+let linksTaskId = null;
+const faviconOf = (url) => {
+  try { const host = new URL(url).hostname; return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=32`; }
+  catch { return null; }
+};
+function renderLinks() {
+  const task = tasks.find((x) => x.id === linksTaskId);
+  if (!task) return;
+  const links = Array.isArray(task.links) ? task.links : [];
+  $("#linksList").innerHTML = links.length ? links.map((l, i) => {
+    const fav = faviconOf(l.url);
+    return `<div class="lnkRow">
+      ${fav ? `<img src="${esc(fav)}" alt="" width="16" height="16" loading="lazy" />` : `<span>🔗</span>`}
+      <a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title || l.url)}</a>
+      <button class="ghost small" data-lnk-del="${i}" aria-label="${t("linkRemove")}">✕</button>
+    </div>`;
+  }).join("") : `<div class="empty">${t("linksNone")}</div>`;
+}
+function openLinks(taskId) {
+  const task = tasks.find((x) => x.id === taskId);
+  if (!task) return;
+  linksTaskId = taskId;
+  $("#linksTask").textContent = `"${task.title}"`;
+  $("#linkTitle").value = ""; $("#linkUrl").value = "";
+  $("#linksStatus").textContent = "";
+  renderLinks();
+  openDialogSel("#linksDialog");
+}
+async function addLink() {
+  const task = tasks.find((x) => x.id === linksTaskId);
+  if (!task) return;
+  const url = $("#linkUrl").value.trim();
+  let title = $("#linkTitle").value.trim();
+  if (!/^https?:\/\/.+\..+/.test(url)) { $("#linksStatus").textContent = t("linkBadUrl"); return; }
+  if (!title) {
+    try { title = new URL(url).hostname.replace(/^www\./, ""); } catch { title = url; }
+  }
+  const links = [...(Array.isArray(task.links) ? task.links : []), { title: title.slice(0, 100), url: url.slice(0, 500) }];
+  try {
+    await updateDoc(doc(col(groupId, "tasks"), linksTaskId), { links, updated_at: serverTimestamp(), updated_by: myOwner || null });
+    task.links = links;
+    $("#linkTitle").value = ""; $("#linkUrl").value = ""; $("#linksStatus").textContent = "";
+    renderLinks();
+    toast(t("linkAdded"));
+  } catch (err) { $("#linksStatus").textContent = t("saveErr"); }
+}
+async function removeLink(i) {
+  const task = tasks.find((x) => x.id === linksTaskId);
+  if (!task || !Array.isArray(task.links)) return;
+  const links = task.links.filter((_, idx) => idx !== i);
+  try {
+    await updateDoc(doc(col(groupId, "tasks"), linksTaskId), { links, updated_at: serverTimestamp(), updated_by: myOwner || null });
+    task.links = links;
+    renderLinks();
+  } catch (err) { toast(t("saveErr")); }
+}
+
+// ---------- Task dependencies (waiting on) ----------
 // ---------- Task dependencies (waiting on) ----------
 let depsTaskId = null;
 function openDeps(taskId) {
@@ -2635,6 +2712,9 @@ if (groupId) {
   $("#commentSend").onclick = sendComment;
   $("#commentsClose").onclick = () => { commentsTaskId = null; $("#commentsDialog").close(); };
   $("#depsSave").onclick = saveDeps;
+  $("#linkAdd").onclick = addLink;
+  $("#linksList").addEventListener("click", (e) => { const del = e.target.closest("[data-lnk-del]"); if (del) removeLink(+del.dataset.lnkDel); });
+  $("#linkUrl").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addLink(); } });
   $("#notesEditBtn").onclick = async () => {
     if (!notesEditing) { notesEditing = true; renderNotes(); $("#notesText").focus(); }
     else {

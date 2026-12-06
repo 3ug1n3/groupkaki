@@ -435,6 +435,23 @@
     </form>
   </dialog>
 
+  <dialog id="linksDialog">
+    <form method="dialog">
+      <h2 data-i18n="linksTitle">Attachments</h2>
+      <p id="linksTask" class="hint"></p>
+      <div id="linksList" class="linksList"></div>
+      <div class="clAdd">
+        <input id="linkTitle" data-i18n-ph="linkTitlePh" aria-label="Link title" />
+        <input id="linkUrl" placeholder="https://…" inputmode="url" aria-label="Link URL" />
+        <button id="linkAdd" type="button" class="small" data-i18n="linkAdd">Add</button>
+      </div>
+      <p id="linksStatus" class="hint"></p>
+      <menu>
+        <button value="cancel" class="ghost" data-i18n="close">Close</button>
+      </menu>
+    </form>
+  </dialog>
+
   <dialog id="depsDialog">
     <form method="dialog">
       <h2 data-i18n="waitingOn">Waiting on…</h2>
