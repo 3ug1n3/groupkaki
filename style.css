@@ -273,6 +273,21 @@ dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:16px 
   .moreMenu .menu{right:auto;left:0;width:min(280px,88vw)}
 }
 
+/* ---------- Priority, tags, filters ---------- */
+.pFlag{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;margin-left:6px;font-size:12px;flex:none;
+  background:var(--soft2);color:var(--ink3)}
+.pFlag.urgent{background:var(--danger-soft);color:var(--danger-ink)}
+.pFlag.high{background:var(--warn-soft);color:var(--warn-ink)}
+.pFlag.low{background:var(--soft);color:var(--ink3)}
+.tagRow{display:flex;gap:4px;flex-wrap:wrap;margin:-4px 0 8px}
+.tTag{font:700 11px/1 var(--body);background:var(--soft-blue);color:var(--blue);border-radius:999px;padding:3px 8px}
+.filterBar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;align-items:center}
+.filterBar select{width:auto;min-width:140px;margin:0;padding:8px 12px;font-size:14px}
+.tagPickWrap{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:12px;color:var(--ink2);font-weight:700}
+.tgPick{display:inline-flex;align-items:center;gap:4px;font-size:12px;margin:0;font-weight:400;background:var(--soft);
+  border-radius:999px;padding:4px 8px;cursor:pointer}
+.tgPick input{width:14px;height:14px;margin:0;accent-color:var(--ink)}
+
 /* ---------- Task comments ---------- */
 .cChip{display:inline-grid;place-items:center;min-width:44px;height:22px;padding:0 6px;margin-left:8px;border-radius:999px;
   font:700 11px/1 var(--body);background:var(--soft2);color:var(--ink2);cursor:pointer;flex:none}

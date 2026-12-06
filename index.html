@@ -121,6 +121,12 @@
       <form id="taskForm" class="addTask">
         <input name="title" required placeholder="Add a task, e.g. Write Part A introduction" data-i18n-ph="addTaskPh" aria-label="Task title" data-i18n-aria="taskTitle" />
         <select name="owner_id" id="ownerSelect" aria-label="Who is doing it" data-i18n-aria="whoDoing"></select>
+        <select name="priority" aria-label="Priority" data-i18n-aria="priority">
+          <option value="" data-i18n="prioNormal">Normal</option>
+          <option value="urgent" data-i18n="prioUrgent">Urgent</option>
+          <option value="high" data-i18n="prioHigh">High</option>
+          <option value="low" data-i18n="prioLow">Low</option>
+        </select>
         <input name="deadline" type="date" aria-label="Task due date" data-i18n-aria="labelDue" />
         <button type="submit" data-i18n="add">Add</button>
       </form>
@@ -153,6 +159,13 @@
     <div id="alertBar" class="alertBar hidden" role="button" tabindex="0" aria-label="Scroll to the first task needing attention" data-i18n-aria="alertAria"></div>
     <div id="allDoneBar" class="allDoneBar hidden"><b>Siap! 🎉</b><span data-i18n="allDoneText">All done — submit it and go makan.</span></div>
     <div id="loadingBar" class="loadingBar hidden" role="status"><span class="spin" aria-hidden="true"></span><span data-i18n="loadingBoard">Loading board…</span></div>
+
+    <div id="filterBar" class="filterBar hidden">
+      <select id="filterPrio"><option value="" data-i18n="allPriorities">All priorities</option><option value="urgent" data-i18n="prioUrgent">Urgent</option><option value="high" data-i18n="prioHigh">High</option><option value="normal" data-i18n="prioNormal">Normal</option><option value="low" data-i18n="prioLow">Low</option></select>
+      <select id="filterTag"><option value="" data-i18n="allTags">All tags</option><option value="report" data-i18n="tagReport">report</option><option value="slides" data-i18n="tagSlides">slides</option><option value="research" data-i18n="tagResearch">research</option><option value="coding" data-i18n="tagCoding">coding</option><option value="other" data-i18n="tagOther">other</option></select>
+      <select id="filterMember"><option value="" data-i18n="allMembers">All members</option></select>
+      <button id="filterClear" class="ghost small" data-i18n="filterClear">Clear</button>
+    </div>
 
     <section class="board">
       <div id="colTabs" class="colTabs" role="tablist" aria-label="Task columns">

@@ -172,6 +172,13 @@ const STR = {
     minutesApply: "Apply updates", minutesApplied: "Board updated from the minutes",
     commentsTitle: "Comments", commentPh: "Write a comment… use @name to mention someone", commentSend: "Send",
     noComments: "No comments yet — start the discussion here.", mentionedYou: "You were mentioned in a comment!",
+    priority: "Priority", prio_urgent: "Urgent", prio_high: "High", prio_normal: "Normal", prio_low: "Low",
+    prioUrgent: "Urgent", prioHigh: "High", prioNormal: "Normal", prioLow: "Low",
+    tagsLbl: "Tags:", tag_report: "report", tag_slides: "slides", tag_research: "research", tag_coding: "coding", tag_other: "other",
+    tagReport: "report", tagSlides: "slides", tagResearch: "research", tagCoding: "coding", tagOther: "other",
+    tagsUpdated: "Tags updated",
+    allPriorities: "All priorities", allTags: "All tags", allMembers: "All members", filterClear: "Clear",
+    emptyFiltered: "No tasks match these filters.",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
   },
   bm: {
@@ -315,6 +322,13 @@ const STR = {
     minutesApply: "Terapkan kemas kini", minutesApplied: "Papan dikemas kini dari minit",
     commentsTitle: "Komen", commentPh: "Tulis komen… guna @nama untuk sebut seseorang", commentSend: "Hantar",
     noComments: "Belum ada komen — mulakan perbincangan di sini.", mentionedYou: "Anda disebut dalam satu komen!",
+    priority: "Keutamaan", prio_urgent: "Segera", prio_high: "Tinggi", prio_normal: "Biasa", prio_low: "Rendah",
+    prioUrgent: "Segera", prioHigh: "Tinggi", prioNormal: "Biasa", prioLow: "Rendah",
+    tagsLbl: "Tag:", tag_report: "laporan", tag_slides: "slaid", tag_research: "kajian", tag_coding: "pengaturcaraan", tag_other: "lain",
+    tagReport: "laporan", tagSlides: "slaid", tagResearch: "kajian", tagCoding: "pengaturcaraan", tagOther: "lain",
+    tagsUpdated: "Tag dikemas kini",
+    allPriorities: "Semua keutamaan", allTags: "Semua tag", allMembers: "Semua ahli", filterClear: "Kosongkan",
+    emptyFiltered: "Tiada tugasan sepadan dengan penapis ini.",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
   },
 };
@@ -334,7 +348,7 @@ function applyLang() {
 }
 function setLang(l) {
   lang = l; lsSet("gk_lang", l); applyLang();
-  if (groupId) { render(); renderAiPreview(); updateMyTasksBtn(); renderActivity(); }
+  if (groupId) { render(); renderAiPreview(); updateMyTasksBtn(); renderActivity(); applyFiltersUI(); }
   else showMyBoards();
 }
 
@@ -605,6 +619,7 @@ async function loadBoard() {
     finish(); // covers tasks-arrived-first; no-op if finish already ran
     showColTab(document.querySelector("#colTabs .tab.on")?.dataset.tab || "todo"); // mobile tabs start on the current tab
     watchComments();
+    applyFiltersUI();
     rememberBoard(groupId, g.name, g.subject, g.due_date);
   } catch (e) {
     fail();
@@ -613,7 +628,8 @@ async function loadBoard() {
 
 function render() {
   const mem = (id) => members.find((x) => x.id === id);
-  const mine = myOwner ? tasks.filter((x) => x.owner_id === myOwner) : tasks;
+  let mine = myOwner ? tasks.filter((x) => x.owner_id === myOwner) : tasks;
+  if (filters.prio || filters.tag || filters.member) mine = mine.filter(matchesFilters);
   document.querySelectorAll(".col").forEach((col) => {
     const st = col.dataset.status;
     const list = mine.filter((x) => x.status === st);
@@ -634,8 +650,11 @@ function render() {
       const clChip = Array.isArray(task.checklist) && task.checklist.length ? `<span class="clChip ${viewOnly ? "" : "link"} ${cl === task.checklist.length ? "ok" : ""}">${cl}/${task.checklist.length}</span>` : "";
       const cN = taskCommentCounts[task.id] || 0;
       const cChip = cN ? `<span class="cChip" title="${t("commentsTitle")}">💬 ${cN}</span>` : "";
+      const flag = prioFlag(task.priority);
+      const tagsRow = tagChips(task.tags);
       return `<article class="task ${late ? "overdue" : ""}" data-id="${task.id}" tabindex="0" aria-label="${esc(task.title)}">
-        <p>${esc(task.title)}${badge}${clChip}${cChip}</p>
+        <p>${esc(task.title)}${flag}${badge}${clChip}${cChip}</p>
+        ${tagsRow ? `<div class="tagRow">${tagsRow}</div>` : ""}
         <div class="tRow">
           <label class="owner">${avatar(m)}<span>${esc(m ? m.name : t("unassigned"))}</span>
             ${viewOnly ? "" : `<select class="edit" data-field="owner_id" data-id="${task.id}" aria-label="${t("changeOwner")}">
@@ -649,6 +668,10 @@ function render() {
           <details class="more"><summary aria-label="${t("moreOptions")}">•••</summary>
             <div class="menu">
               <label>${t("labelDue")}<input class="edit" type="date" data-field="deadline" data-id="${task.id}" value="${esc(task.deadline || "")}" /></label>
+              <label>${t("priority")}<select class="edit" data-field="priority" data-id="${task.id}">
+                ${PRIOS.map((p) => `<option value="${p === "normal" ? "" : p}" ${(task.priority || "normal") === p ? "selected" : ""}>${t("prio_" + p)}</option>`).join("")}
+              </select></label>
+              <div class="tagPickWrap">${t("tagsLbl")}${TAGS.map((x) => `<label class="tgPick"><input type="checkbox" data-tagset="${x}" data-id="${task.id}" ${Array.isArray(task.tags) && task.tags.includes(x) ? "checked" : ""} /><span>${t("tag_" + x)}</span></label>`).join("")}</div>
               ${st !== "done" && task.owner_id ? `<button class="ghost" data-remind="${task.id}">${t("remindWA")}</button>` : ""}
               <button class="ghost" data-remind-me="${task.id}">${t("remindMe")}</button>
               <button class="ghost" data-comments="${task.id}">${t("commentsTitle")}${cN ? ` (${cN})` : ""}</button>
@@ -661,7 +684,7 @@ function render() {
           </details>
         </div>`}
       </article>`;
-    }).join("") || `<div class="empty">${st === "todo" ? (tasks.length ? t("emptyTodoFiltered") : t("emptyTodo")) : st === "doing" ? t("emptyDoing") : t("emptyDone")}</div>`;
+    }).join("") || `<div class="empty">${(filters.prio || filters.tag || filters.member) && tasks.length ? t("emptyFiltered") : st === "todo" ? (tasks.length ? t("emptyTodoFiltered") : t("emptyTodo")) : st === "doing" ? t("emptyDoing") : t("emptyDone")}</div>`;
   });
 
   const doneN = mine.filter((x) => x.status === "done").length;
@@ -740,7 +763,7 @@ function updateAlertBar() {
 async function addTask(e) {
   e.preventDefault();
   const f = new FormData(e.target);
-  const row = { title: f.get("title"), owner_id: f.get("owner_id") || null, deadline: f.get("deadline") || null, status: "todo", created_at: now(), updated_at: serverTimestamp(), updated_by: myOwner || null };
+  const row = { title: f.get("title"), owner_id: f.get("owner_id") || null, deadline: f.get("deadline") || null, priority: f.get("priority") || null, tags: [], status: "todo", created_at: now(), updated_at: serverTimestamp(), updated_by: myOwner || null };
   try { await addDoc(col(groupId, "tasks"), row); e.target.reset(); toast(t("taskAdded")); logActivity("created", row.title); }
   catch (err) { alert(err.message); }
 }
@@ -780,6 +803,16 @@ async function onBoardClick(e) {
 
 // Inline edits (owner / deadline)
 async function onBoardChange(e) {
+  const tg = e.target.closest("[data-tagset]");
+  if (tg) {
+    const task = tasks.find((x) => x.id === tg.dataset.id);
+    if (!task) return;
+    const set = new Set(Array.isArray(task.tags) ? task.tags : []);
+    if (tg.checked) set.add(tg.dataset.tagset); else set.delete(tg.dataset.tagset);
+    try { await updateDoc(doc(col(groupId, "tasks"), task.id), { tags: [...set], updated_at: serverTimestamp(), updated_by: myOwner || null }); toast(t("tagsUpdated")); }
+    catch (err) { toast(t("saveErr")); }
+    return;
+  }
   const el = e.target.closest(".edit"); if (!el) return;
   try {
     const before = tasks.find((x) => x.id === el.dataset.id);
@@ -1127,6 +1160,30 @@ async function buildReport() {
   finally { $("#reportGo").disabled = false; }
 }
 
+// ---------- Priority, tags & filters ----------
+const PRIOS = ["urgent", "high", "normal", "low"];
+const TAGS = ["report", "slides", "research", "coding", "other"];
+let filters = { prio: "", tag: "", member: "" };
+const prioFlag = (p) => p && p !== "normal" ? `<span class="pFlag ${p}" title="${t("prio_" + p)}">⚑</span>` : "";
+const tagChips = (tags) => (Array.isArray(tags) && tags.length ? tags.map((x) => `<span class="tTag">${esc(x)}</span>`).join("") : "");
+const matchesFilters = (task) => {
+  if (filters.prio && (task.priority || "normal") !== filters.prio) return false;
+  if (filters.tag && !(Array.isArray(task.tags) && task.tags.includes(filters.tag))) return false;
+  if (filters.member && task.owner_id !== filters.member) return false;
+  return true;
+};
+function applyFiltersUI() {
+  const fb = $("#filterBar");
+  if (!fb) return;
+  fb.classList.toggle("hidden", viewOnly);
+  // member filter options follow the board's members
+  const sel = $("#filterMember");
+  const cur = sel.value;
+  sel.innerHTML = `<option value="">${t("allMembers")}</option>` + members.map((m) => `<option value="${m.id}" ${m.id === cur ? "selected" : ""}>${esc(m.name)}</option>`).join("");
+}
+function renderTagsEditor(el, task) {
+  el.innerHTML = TAGS.map((x) => `<label class="tgPick"><input type="checkbox" data-tag="${x}" ${Array.isArray(task.tags) && task.tags.includes(x) ? "checked" : ""} /><span>${t("tag_" + x)}</span></label>`).join("");
+}
 // ---------- Task comments with @mentions ----------
 let commentsTaskId = null, allComments = [], taskCommentCounts = {};
 const commentMentions = (text) => (String(text || "").match(/@[\w\- .]{2,30}/gi) || []).map((s) => s.slice(1).trim().toLowerCase());
@@ -2119,6 +2176,15 @@ if (groupId) {
   $("#minutesApply").onclick = applyMinutes;
   $("#commentSend").onclick = sendComment;
   $("#commentsClose").onclick = () => { commentsTaskId = null; $("#commentsDialog").close(); };
+  ["#filterPrio", "#filterTag", "#filterMember"].forEach((s) => $(s)?.addEventListener("change", (e) => {
+    filters = { prio: $("#filterPrio").value, tag: $("#filterTag").value, member: $("#filterMember").value };
+    render();
+  }));
+  $("#filterClear")?.addEventListener("click", () => {
+    filters = { prio: "", tag: "", member: "" };
+    $("#filterPrio").value = ""; $("#filterTag").value = ""; $("#filterMember").value = "";
+    render();
+  });
   $("#notifBtn").onclick = toggleNotifs;
   updateNotifBtn();
   // reminder poller: checks due/overdue/local reminders every 60s while the app is open
