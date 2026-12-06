@@ -569,6 +569,7 @@ async function loadBoard() {
     updateMyTasksBtn();
     metaReady = true;
     finish(); // covers tasks-arrived-first; no-op if finish already ran
+    showColTab(document.querySelector("#colTabs .tab.on")?.dataset.tab || "todo"); // mobile tabs start on the current tab
     rememberBoard(groupId, g.name, g.subject, g.due_date);
   } catch (e) {
     fail();
@@ -582,6 +583,8 @@ function render() {
     const st = col.dataset.status;
     const list = mine.filter((x) => x.status === st);
     col.querySelector(".count").textContent = list.length;
+    const tab = document.querySelector(`#colTabs .tab[data-tab="${st}"] .count`);
+    if (tab) tab.textContent = list.length;
     col.querySelector(".list").innerHTML = list.map((task) => {
       const d = task.deadline ? daysUntil(task.deadline) : null;
       const late = d !== null && d < 0 && st !== "done";
@@ -1343,6 +1346,20 @@ function exportIcs() {
   URL.revokeObjectURL(a.href);
   toast(`${t("icsDone")}${evs.length}`);
 }
+// ---------- Mobile column tabs ----------
+function showColTab(st) {
+  document.querySelectorAll("#colTabs .tab").forEach((tb) => {
+    const on = tb.dataset.tab === st;
+    tb.classList.toggle("on", on);
+    tb.setAttribute("aria-selected", String(on));
+  });
+  document.querySelectorAll(".col").forEach((c) => c.classList.toggle("tabHidden", c.dataset.status !== st));
+}
+$("#colTabs").addEventListener("click", (e) => {
+  const tab = e.target.closest(".tab"); if (!tab) return;
+  showColTab(tab.dataset.tab);
+});
+
 // ---------- Smart reminders (browser notifications, no server) ----------
 let notifTimer = null;
 const notifKey = () => "gk_notif_on";
