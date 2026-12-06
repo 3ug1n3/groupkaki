@@ -326,6 +326,27 @@ dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:16px 
   .listTable td:nth-child(4){display:none}
 }
 
+/* ---------- Milestones ---------- */
+.milestoneBar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.msChip{display:flex;align-items:center;gap:8px;background:var(--paper);border:1.5px solid var(--line);border-radius:999px;
+  padding:6px 14px;cursor:pointer;min-width:150px}
+.msChip:hover{border-color:var(--ink)}
+.msChip b{font-size:13px;white-space:nowrap}
+.msTrack{flex:1;min-width:50px;height:8px;border-radius:9px;background:var(--soft2);overflow:hidden}
+.msTrack i{display:block;height:100%;background:var(--done);transition:width .4s ease}
+.msChip small{font-size:11px;color:var(--ink3);font-weight:700;white-space:nowrap}
+.msChip.done{border-color:var(--done)}
+.msChip.done .msTrack i{background:var(--ok-ink)}
+.msChip.late{border-color:var(--margin)}
+.msChip.late .msTrack i{background:var(--margin)}
+.msRow{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--rule)}
+.msRow:first-child{border-top:0}
+.msRow b{flex:1;font-size:14px}
+.msRow small{color:var(--ink3);font-size:12px}
+.tlMs{min-height:14px}
+.tlDia{position:absolute;top:-3px;width:12px;height:12px;background:var(--ink);transform:translateX(-6px) rotate(45deg);border-radius:2px}
+.tlDia.done{background:var(--done)}
+
 /* ---------- Global search ---------- */
 .searchDialog{padding:12px}
 .searchBar input{margin:0;font-size:16px}

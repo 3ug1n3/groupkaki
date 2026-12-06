@@ -205,6 +205,9 @@ const STR = {
     linkAdded: "Link attached", linkRemove: "Remove",
     notifInbox: "Notifications", notifInboxTitle: "Since you last looked", notifEmpty: "You're all caught up. 🎉",
     searchPh: "Search tasks, comments, notes… (Ctrl+K)", searching: "Searching…", searchNone: "Nothing found — try another word.",
+    milestonesTitle: "Milestones", msHint: "Checkpoints like “Draft done”. Link tasks to them and track each one's progress.",
+    msNamePh: "e.g. Draft done", msAdd: "Add", msNone: "No milestones yet.", msNeedName: "Give the milestone a name.",
+    msDelete: "Delete milestone", msLinkLbl: "Milestone:", msNone2: "— none —", msDone: "milestone done! 🎉",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
   },
   bm: {
@@ -381,6 +384,9 @@ const STR = {
     linkAdded: "Pautan dilampirkan", linkRemove: "Buang",
     notifInbox: "Pemberitahuan", notifInboxTitle: "Sejak anda lihat terakhir", notifEmpty: "Semua sudah dibaca. 🎉",
     searchPh: "Cari tugasan, komen, nota… (Ctrl+K)", searching: "Mencari…", searchNone: "Tiada jumpa — cuba perkataan lain.",
+    milestonesTitle: "Tonggak", msHint: "Titik semak seperti “Draf siap”. Pautkan tugasan dan jejak kemajuan setiap satu.",
+    msNamePh: "cth. Draf siap", msAdd: "Tambah", msNone: "Belum ada tonggak.", msNeedName: "Beri tonggak ini nama.",
+    msDelete: "Padam tonggak", msLinkLbl: "Tonggak:", msNone2: "— tiada —", msDone: "tonggak siap! 🎉",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
   },
 };
@@ -734,6 +740,7 @@ async function loadBoard() {
     showColTab(document.querySelector("#colTabs .tab.on")?.dataset.tab || "todo"); // mobile tabs start on the current tab
     watchComments();
     watchNotes();
+    watchMilestones();
     applyFiltersUI();
     rememberBoard(groupId, g.name, g.subject, g.due_date);
   } catch (e) {
@@ -806,6 +813,10 @@ function render() {
                 <option value="">${t("effortNone")}</option>
                 ${["S", "M", "L"].map((s) => `<option value="${s}" ${task.effort === s ? "selected" : ""}>${t("effort_" + s)}</option>`).join("")}
               </select></label>
+              ${milestones.length ? `<label>${t("msLinkLbl")}<select class="edit" data-field="milestone_id" data-id="${task.id}">
+                <option value="">${t("msNone2")}</option>
+                ${milestones.map((m) => `<option value="${m.id}" ${m.id === task.milestone_id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}
+              </select></label>` : ""}
               ${st !== "done" && task.owner_id ? `<button class="ghost" data-remind="${task.id}">${t("remindWA")}</button>` : ""}
               <button class="ghost" data-remind-me="${task.id}">${t("remindMe")}</button>
               <button class="ghost" data-comments="${task.id}">${t("commentsTitle")}${cN ? ` (${cN})` : ""}</button>
@@ -1451,7 +1462,14 @@ function renderTimeline() {
     const d = new Date(min); d.setDate(d.getDate() + Math.round(span * i / Math.min(6, Math.max(2, months))));
     return `<span style="left:${pct(d)}%">${d.toLocaleDateString(lang === "bm" ? "ms-MY" : "en-MY", { day: "numeric", month: "short" })}</span>`;
   }).join("");
-  $("#tlGrid").innerHTML = `<div class="tlRow tlHead"><span class="tlLabel"></span><div class="tlTrack tlTicks">${ticks}</div><span class="tlDate"></span></div>` + rows;
+  // milestone diamonds on their due dates
+  const diamonds = milestones.filter((m) => m.due).map((m) => {
+    const p = pct(new Date(m.due + "T00:00:00"));
+    if (p <= 0 || p >= 100) return "";
+    return `<i class="tlDia ${msProgress(m).pct === 100 ? "done" : ""}" style="left:${p}%" title="${esc(m.name)}"></i>`;
+  }).join("");
+  $("#tlGrid").innerHTML = `<div class="tlRow tlHead"><span class="tlLabel"></span><div class="tlTrack tlTicks">${ticks}</div><span class="tlDate"></span></div>` +
+    (diamonds ? `<div class="tlRow tlMs"><span class="tlLabel">${t("milestonesTitle")}</span><div class="tlTrack">${diamonds}</div><span class="tlDate"></span></div>` : "") + rows;
 }
 
 // ---------- Workload view ----------
@@ -1618,6 +1636,68 @@ function notesInput() {
   notesSaving = setTimeout(saveNotes, 1200); // autosave debounce
 }
 
+// ---------- Milestones ----------
+let milestones = [];
+function watchMilestones() {
+  onSnapshot(query(col(groupId, "milestones"), orderBy("order")), (snap) => {
+    milestones = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    renderMilestoneBar();
+    renderActiveView(); // timeline diamonds
+  }, () => {});
+}
+function msProgress(m) {
+  const linked = tasks.filter((x) => x.milestone_id === m.id);
+  const done = linked.filter((x) => x.status === "done").length;
+  return { done, total: linked.length, pct: linked.length ? Math.round((done / linked.length) * 100) : 0 };
+}
+function renderMilestoneBar() {
+  const bar = $("#milestoneBar");
+  if (!bar) return;
+  if (!milestones.length) { bar.classList.add("hidden"); return; }
+  bar.classList.remove("hidden");
+  bar.innerHTML = milestones.map((m) => {
+    const { done, total, pct } = msProgress(m);
+    const late = m.due && daysUntil(m.due) < 0 && pct < 100;
+    return `<div class="msChip ${pct === 100 ? "done" : late ? "late" : ""}" data-ms="${m.id}">
+      <b>${esc(m.name)}</b>
+      <div class="msTrack"><i style="width:${pct}%"></i></div>
+      <small>${done}/${total}${m.due ? " · " + fmtDate(m.due) : ""}</small>
+    </div>`;
+  }).join("");
+}
+function openMilestones() {
+  renderMsList();
+  $("#msName").value = ""; $("#msDue").value = ""; $("#msStatus").textContent = "";
+  openDialogSel("#milestonesDialog");
+}
+function renderMsList() {
+  $("#msList").innerHTML = milestones.length ? milestones.map((m) => {
+    const { done, total } = msProgress(m);
+    return `<div class="msRow">
+      <b>${esc(m.name)}</b>
+      <small>${esc(m.due || "")} · ${done}/${total}</small>
+      <button class="ghost small" data-ms-del="${m.id}" aria-label="${t("msDelete")}">✕</button>
+    </div>`;
+  }).join("") : `<div class="empty">${t("msNone")}</div>`;
+}
+async function addMilestone() {
+  const name = $("#msName").value.trim();
+  if (!name) { $("#msStatus").textContent = t("msNeedName"); return; }
+  const order = milestones.reduce((mx, m) => Math.max(mx, m.order ?? 0), 0);
+  try {
+    await addDoc(col(groupId, "milestones"), { name: name.slice(0, 100), due: $("#msDue").value || null, order: order + 1 });
+    $("#msName").value = ""; $("#msDue").value = "";
+  } catch (err) { $("#msStatus").textContent = t("saveErr"); }
+}
+async function delMilestone(id) {
+  // unlink tasks from it first
+  const b = writeBatch(fdb);
+  b.delete(doc(col(groupId, "milestones"), id));
+  tasks.filter((x) => x.milestone_id === id).forEach((x) => b.update(doc(col(groupId, "tasks"), x.id), { milestone_id: null }));
+  try { await b.commit(); } catch (err) { toast(t("saveErr")); }
+}
+
+// ---------- Global search (Ctrl+K) ----------
 // ---------- Global search (Ctrl+K) ----------
 let searchBoards = null; // cache of fetched cross-board tasks
 function openSearch() {
@@ -2845,6 +2925,10 @@ if (groupId) {
   $("#linkAdd").onclick = addLink;
   $("#linksList").addEventListener("click", (e) => { const del = e.target.closest("[data-lnk-del]"); if (del) removeLink(+del.dataset.lnkDel); });
   $("#linkUrl").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addLink(); } });
+  $("#milestonesBtn").onclick = openMilestones;
+  $("#msAdd").onclick = addMilestone;
+  $("#msList").addEventListener("click", (e) => { const del = e.target.closest("[data-ms-del]"); if (del) delMilestone(del.dataset.msDel); });
+  $("#milestoneBar").addEventListener("click", (e) => { const chip = e.target.closest(".msChip"); if (chip) { showView("timeline"); } });
   $("#notesEditBtn").onclick = async () => {
     if (!notesEditing) { notesEditing = true; renderNotes(); $("#notesText").focus(); }
     else {
