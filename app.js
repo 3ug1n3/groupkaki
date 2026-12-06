@@ -1,13 +1,37 @@
 // GroupKaki — main app logic (Firebase Firestore)
+// Heavy libraries (pdf.js, mammoth, docx) load lazily inside their functions.
+// Firebase Auth is deferred: the stub below loads the real module on first use,
+// which trims the startup bundle by the whole auth SDK.
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getFirestore, collection, doc, addDoc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch, orderBy, query, onSnapshot, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut, onAuthStateChanged }
-  from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 const app = initializeApp(window.GK_CONFIG);
 const fdb = getFirestore(app);
-const auth = getAuth(app);
+
+// Deferred Firebase Auth: real functions are swapped in once the module loads.
+let realAuth = null;
+const authReady = (async () => {
+  const mod = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js");
+  realAuth = mod.getAuth(app);
+  mod.onAuthStateChanged(realAuth, (u) => setUser(u));
+  return mod;
+})();
 let user = null;
+const authQueue = [];
+function setUser(u) {
+  user = u;
+  $("#signInBtn")?.classList.toggle("hidden", !!u);
+  $("#userBox")?.classList.toggle("hidden", !u);
+  $("#signOutBtn")?.classList.toggle("hidden", !u);
+  if (u) {
+    $("#userName") && ($("#userName").textContent = (u.displayName || u.email || "").split(" ")[0]);
+    $("#userPic") && ($("#userPic").src = u.photoURL || "");
+    for (const b of localBoards()) { try { setDoc(doc(userBoards(), b.id), b, { merge: true }); } catch {} }
+    if (groupId && groupName) rememberBoard(groupId, groupName, groupMeta.subject, groupMeta.due);
+  }
+  showMyBoards();
+}
+
 const col = (...p) => collection(fdb, "groups", ...p);
 const now = () => new Date().toISOString();
 const $ = (s) => document.querySelector(s);
@@ -533,29 +557,17 @@ async function renderMyWork() {
   $("#myWorkChange")?.addEventListener("click", async () => { lsSet("gk_mywork_name", ""); await renderMyWork(); });
 }
 
-// ---------- Google sign-in ----------
+// ---------- Google sign-in (auth SDK loads on first use) ----------
 async function doSignIn() {
-  const provider = new GoogleAuthProvider();
-  try { await signInWithPopup(auth, provider); }
+  const mod = await authReady;
+  const provider = new mod.GoogleAuthProvider();
+  try { await mod.signInWithPopup(realAuth, provider); }
   catch (e) {
-    if (["auth/popup-blocked", "auth/operation-not-supported-in-this-environment"].includes(e.code)) signInWithRedirect(auth, provider);
+    if (["auth/popup-blocked", "auth/operation-not-supported-in-this-environment"].includes(e.code)) mod.signInWithRedirect(realAuth, provider);
     else if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") alert(e.message);
   }
 }
-onAuthStateChanged(auth, async (u) => {
-  user = u;
-  $("#signInBtn").classList.toggle("hidden", !!u);
-  $("#userBox").classList.toggle("hidden", !u);
-  $("#signOutBtn")?.classList.toggle("hidden", !u);
-  if (u) {
-    $("#userName").textContent = (u.displayName || u.email || "").split(" ")[0];
-    $("#userPic").src = u.photoURL || "";
-    // Move boards remembered on this device into the account
-    for (const b of localBoards()) { try { await setDoc(doc(userBoards(), b.id), b, { merge: true }); } catch {} }
-    if (groupId && groupName) rememberBoard(groupId, groupName, groupMeta.subject, groupMeta.due);
-  }
-  showMyBoards();
-});
+const doSignOut = async () => { const mod = await authReady; mod.signOut(realAuth); };
 
 // ---------- Demo board ----------
 async function createDemoBoard() {
@@ -3126,6 +3138,20 @@ function applyTheme() {
 }
 $("#themeBtn").onclick = () => { lsSet("gk_theme", currentTheme() === "dark" ? "light" : "dark"); applyTheme(); };
 
+// ---------- First-paint measurement (lazy-loading verification) ----------
+// Logs startup timing to the console so before/after comparisons are possible.
+window.addEventListener("load", () => {
+  const nav = performance.getEntriesByType("navigation")[0];
+  const paint = performance.getEntriesByType("paint");
+  const fp = paint.find((p) => p.name === "first-paint");
+  const fcp = paint.find((p) => p.name === "first-contentful-paint");
+  const heavy = ["pdfjs", "mammoth", "docx"];
+  const loaded = performance.getEntriesByType("resource")
+    .filter((r) => heavy.some((h) => r.name.toLowerCase().includes(h)))
+    .map((r) => ({ lib: r.name.split("/").slice(-2, -1)[0], ms: Math.round(r.duration) }));
+  console.log(`[perf] first-paint=${fp ? Math.round(fp.startTime) : "?"}ms fcp=${fcp ? Math.round(fcp.startTime) : "?"}ms domContentLoaded=${nav ? Math.round(nav.domContentLoadedEventEnd) : "?"}ms heavyLibsAtStartup=${loaded.length === 0 ? "none ✓" : JSON.stringify(loaded)}`);
+});
+
 // ---------- Start ----------
 // All init runs inside one guard: a throw anywhere must surface as a visible
 // error message, never a half-wired page that spins forever.
@@ -3135,7 +3161,7 @@ applyLang();
 applyTheme();
 $("#signInBtn").onclick = doSignIn;
 $("#signInBtn2").onclick = doSignIn;
-$("#signOutBtn").onclick = () => signOut(auth);
+$("#signOutBtn").onclick = doSignOut;
 if (groupId) {
   $("#boardView").classList.remove("hidden");
   $("#kakiBtn").classList.remove("hidden");
