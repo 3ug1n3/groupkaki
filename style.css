@@ -319,6 +319,14 @@ dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:16px 
   .listTable td:nth-child(4){display:none}
 }
 
+/* ---------- Dependencies ---------- */
+.depChip{display:inline-grid;place-items:center;min-width:74px;height:22px;padding:0 8px;margin-left:6px;border-radius:999px;
+  font:700 11px/1 var(--body);flex:none;cursor:help}
+.depChip.blocked{background:var(--danger-soft);color:var(--danger-ink)}
+.depChip.ok{background:var(--ok-soft);color:var(--ok-ink)}
+.task.blockedCard{opacity:.75}
+.task.blockedCard::before{background:var(--margin)}
+
 /* ---------- Priority, tags, filters ---------- */
 .pFlag{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;margin-left:6px;font-size:12px;flex:none;
   background:var(--soft2);color:var(--ink3)}
@@ -427,6 +435,8 @@ body.viewOnly .clChip{cursor:default}
 .clRow span{flex:1}
 .clRow span.done{color:var(--ink3);text-decoration:line-through;text-decoration-color:var(--done);text-decoration-thickness:2px}
 #checklistBody{max-height:44vh;overflow:auto}
+.clAdd{display:flex;gap:8px;margin:6px 0}
+.clAdd input{margin:0;flex:1}
 
 /* ---------- Celebration ---------- */
 .allDoneBar{display:flex;align-items:center;justify-content:center;gap:12px;background:var(--done);color:var(--on-accent);border-radius:var(--r-md);

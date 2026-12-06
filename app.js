@@ -181,6 +181,10 @@ const STR = {
     emptyFiltered: "No tasks match these filters.",
     viewBoard: "Board", viewList: "List", viewCalendar: "Calendar", viewTimeline: "Timeline",
     thTitle: "Task", thOwner: "Owner", thStatus: "Status",
+    waitingOn: "Waiting on…", waitingOnShort: "waiting", depsHint: "This task stays Blocked until the task it waits on is done.",
+    depsPick: "Waits on", depsNone: "— nothing (not blocked) —", depsCycle: "That would create a circular wait — pick another task.",
+    depsSaved: "Dependency saved", blockedToast: "This task is blocked — finish what it's waiting on first.",
+    clAddPh: "Add a subtask, e.g. Find 3 references", clAddBtn: "Add",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
   },
   bm: {
@@ -333,6 +337,10 @@ const STR = {
     emptyFiltered: "Tiada tugasan sepadan dengan penapis ini.",
     viewBoard: "Papan", viewList: "Senarai", viewCalendar: "Kalendar", viewTimeline: "Garis masa",
     thTitle: "Tugasan", thOwner: "Pemilik", thStatus: "Status",
+    waitingOn: "Menunggu…", waitingOnShort: "menunggu", depsHint: "Tugasan ini kekal Disekat sehingga tugasan yang ditunggu selesai.",
+    depsPick: "Menunggu pada", depsNone: "— tiada (tidak disekat) —", depsCycle: "Itu akan mencipta tunggu membulat — pilih tugasan lain.",
+    depsSaved: "Kebergantungan disimpan", blockedToast: "Tugasan ini disekat — siapkan apa yang ditunggu dahulu.",
+    clAddPh: "Tambah subtugasan, cth. Cari 3 rujukan", clAddBtn: "Tambah",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
   },
 };
@@ -656,8 +664,12 @@ function render() {
       const cChip = cN ? `<span class="cChip" title="${t("commentsTitle")}">💬 ${cN}</span>` : "";
       const flag = prioFlag(task.priority);
       const tagsRow = tagChips(task.tags);
-      return `<article class="task ${late ? "overdue" : ""}" data-id="${task.id}" tabindex="0" aria-label="${esc(task.title)}">
-        <p>${esc(task.title)}${flag}${badge}${clChip}${cChip}</p>
+      const dep = task.depends_on ? tasks.find((x) => x.id === task.depends_on) : null;
+      const depDone = !dep || dep.status === "done";
+      const blocked = task.depends_on && !depDone;
+      const depChip = task.depends_on ? `<span class="depChip ${depDone ? "ok" : "blocked"}" title="${esc(dep?.title || "")}">${depDone ? "✓ " : "⛔ "}${t("waitingOnShort")}</span>` : "";
+      return `<article class="task ${late ? "overdue" : ""} ${blocked ? "blockedCard" : ""}" data-id="${task.id}" tabindex="0" aria-label="${esc(task.title)}">
+        <p>${esc(task.title)}${flag}${depChip}${badge}${clChip}${cChip}</p>
         ${tagsRow ? `<div class="tagRow">${tagsRow}</div>` : ""}
         <div class="tRow">
           <label class="owner">${avatar(m)}<span>${esc(m ? m.name : t("unassigned"))}</span>
@@ -679,6 +691,7 @@ function render() {
               ${st !== "done" && task.owner_id ? `<button class="ghost" data-remind="${task.id}">${t("remindWA")}</button>` : ""}
               <button class="ghost" data-remind-me="${task.id}">${t("remindMe")}</button>
               <button class="ghost" data-comments="${task.id}">${t("commentsTitle")}${cN ? ` (${cN})` : ""}</button>
+              <button class="ghost" data-deps="${task.id}">${t("waitingOn")}</button>
               ${st === "doing" ? `<button class="ghost" data-id="${task.id}" data-to="todo">${t("moveBack")}</button>` : ""}
               <button class="ghost" data-check="${task.id}">${t("checkMyWork")}</button>
               <button class="ghost" data-breakdown="${task.id}">${t("breakItDown")}</button>
@@ -778,6 +791,11 @@ async function onBoardClick(e) {
   if (chip) { const card = chip.closest("article.task"); if (card) { chip.classList.contains("cChip") ? openComments(card.dataset.id) : openChecklist(card.dataset.id, false); return; } }
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.to) {
+    const task = tasks.find((x) => x.id === b.dataset.id);
+    if (b.dataset.to === "doing" && task?.depends_on) {
+      const dep = tasks.find((x) => x.id === task.depends_on);
+      if (dep && dep.status !== "done") { toast(t("blockedToast")); return; }
+    }
     try {
       const card = b.closest("article.task");
       await updateDoc(doc(col(groupId, "tasks"), b.dataset.id), { status: b.dataset.to, updated_at: serverTimestamp(), updated_by: myOwner || null });
@@ -799,6 +817,8 @@ async function onBoardClick(e) {
     setTaskReminder(b.dataset.remindMe);
   } else if (b.dataset.comments) {
     openComments(b.dataset.comments);
+  } else if (b.dataset.deps) {
+    openDeps(b.dataset.deps);
   } else if (b.dataset.breakdown) {
     openChecklist(b.dataset.breakdown, true);
   } else if (b.dataset.cl) {
@@ -1328,6 +1348,38 @@ function applyFiltersUI() {
 function renderTagsEditor(el, task) {
   el.innerHTML = TAGS.map((x) => `<label class="tgPick"><input type="checkbox" data-tag="${x}" ${Array.isArray(task.tags) && task.tags.includes(x) ? "checked" : ""} /><span>${t("tag_" + x)}</span></label>`).join("");
 }
+// ---------- Task dependencies (waiting on) ----------
+let depsTaskId = null;
+function openDeps(taskId) {
+  const task = tasks.find((x) => x.id === taskId);
+  if (!task) return;
+  depsTaskId = taskId;
+  $("#depsTask").textContent = `"${task.title}"`;
+  $("#depsStatus").textContent = "";
+  $("#depsSelect").innerHTML = `<option value="">${t("depsNone")}</option>` +
+    tasks.filter((x) => x.id !== taskId).map((x) => `<option value="${x.id}" ${x.id === task.depends_on ? "selected" : ""}>${esc(x.title)}</option>`).join("");
+  openDialogSel("#depsDialog");
+}
+async function saveDeps() {
+  const task = tasks.find((x) => x.id === depsTaskId);
+  if (!task) return;
+  const depId = $("#depsSelect").value || null;
+  // no cycles: a task cannot (transitively) wait on itself
+  if (depId) {
+    let cur = tasks.find((x) => x.id === depId), hops = 0;
+    while (cur?.depends_on && hops < 50) {
+      if (cur.depends_on === depsTaskId) { $("#depsStatus").textContent = t("depsCycle"); return; }
+      cur = tasks.find((x) => x.id === cur.depends_on);
+      hops++;
+    }
+  }
+  try {
+    await updateDoc(doc(col(groupId, "tasks"), depsTaskId), { depends_on: depId, updated_at: serverTimestamp(), updated_by: myOwner || null });
+    $("#depsDialog").close();
+    toast(t("depsSaved"));
+  } catch (err) { $("#depsStatus").textContent = t("saveErr"); }
+}
+
 // ---------- Task comments with @mentions ----------
 let commentsTaskId = null, allComments = [], taskCommentCounts = {};
 const commentMentions = (text) => (String(text || "").match(/@[\w\- .]{2,30}/gi) || []).map((s) => s.slice(1).trim().toLowerCase());
@@ -1616,6 +1668,18 @@ function renderChecklist(items) {
       <input type="checkbox" data-cl-i="${i}" ${c.done ? "checked" : ""} />
       <span class="${c.done ? "done" : ""}">${esc(c.text)}</span>
     </label>`).join("") || `<div class="empty">${t("checklistNone")}</div>`;
+}
+async function addChecklistItem() {
+  const task = tasks.find((x) => x.id === clTaskId);
+  const text = $("#clAddText").value.trim();
+  if (!task || !text) return;
+  const items = [...(task.checklist || []), { text: text.slice(0, 200), done: false }];
+  try {
+    await updateDoc(doc(col(groupId, "tasks"), clTaskId), { checklist: items, updated_at: serverTimestamp(), updated_by: myOwner || null });
+    task.checklist = items;
+    $("#clAddText").value = "";
+    renderChecklist(items);
+  } catch (err) { toast(t("saveErr")); }
 }
 async function openChecklist(taskId, regen) {
   const task = tasks.find((x) => x.id === taskId);
@@ -2320,6 +2384,7 @@ if (groupId) {
   $("#minutesApply").onclick = applyMinutes;
   $("#commentSend").onclick = sendComment;
   $("#commentsClose").onclick = () => { commentsTaskId = null; $("#commentsDialog").close(); };
+  $("#depsSave").onclick = saveDeps;
   ["#filterPrio", "#filterTag", "#filterMember"].forEach((s) => $(s)?.addEventListener("change", (e) => {
     filters = { prio: $("#filterPrio").value, tag: $("#filterTag").value, member: $("#filterMember").value };
     render();
@@ -2366,6 +2431,8 @@ if (groupId) {
   $("#checkGo").onclick = runCheck;
   $("#checkSavePart").onclick = saveMyPart;
   $("#checklistRedo").onclick = () => openChecklist(clTaskId, true);
+  $("#clAddBtn").onclick = addChecklistItem;
+  $("#clAddText").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addChecklistItem(); } });
   $("#checklistBody").addEventListener("change", (e) => {
     const el = e.target.closest("[data-cl-i]"); if (!el) return;
     toggleChecklistItem(+el.dataset.clI, el.checked);

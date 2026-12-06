@@ -396,9 +396,29 @@
     </form>
   </dialog>
 
+  <dialog id="depsDialog">
+    <form method="dialog">
+      <h2 data-i18n="waitingOn">Waiting on…</h2>
+      <p class="hint" data-i18n="depsHint">This task stays Blocked until the task it waits on is done.</p>
+      <p id="depsTask" class="hint"></p>
+      <label><span data-i18n="depsPick">Waits on</span>
+        <select id="depsSelect"></select>
+      </label>
+      <p id="depsStatus" class="hint"></p>
+      <menu>
+        <button value="cancel" class="ghost" data-i18n="close">Close</button>
+        <button id="depsSave" type="button" data-i18n="saveChanges">Save changes</button>
+      </menu>
+    </form>
+  </dialog>
+
   <dialog id="checklistDialog">
     <form method="dialog">
       <h2 id="checklistTitle"></h2>
+      <div class="clAdd">
+        <input id="clAddText" data-i18n-ph="clAddPh" aria-label="New subtask" />
+        <button id="clAddBtn" type="button" class="small" data-i18n="clAddBtn">Add</button>
+      </div>
       <p id="checklistStatus" class="hint"></p>
       <div id="checklistBody"></div>
       <menu>
