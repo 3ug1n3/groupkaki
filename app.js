@@ -1706,7 +1706,8 @@ async function duplicateBoard() {
       const data = d.data();
       const newId = doc(col(g.id, "members")).id;
       memberMap[d.id] = newId;
-      b.set(doc(fdb, "groups", g.id, "members", newId), { name: data.name, order: data.order ?? order++ });
+      b.set(doc(fdb, "groups", g.id, "members", newId), { name: data.name, order: data.order ?? order });
+      order += 1;
     });
     // milestones: new ids, map old->new
     const msMap = {};
