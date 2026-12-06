@@ -160,6 +160,13 @@
     <div id="allDoneBar" class="allDoneBar hidden"><b>Siap! 🎉</b><span data-i18n="allDoneText">All done — submit it and go makan.</span></div>
     <div id="loadingBar" class="loadingBar hidden" role="status"><span class="spin" aria-hidden="true"></span><span data-i18n="loadingBoard">Loading board…</span></div>
 
+    <div id="viewSwitch" class="viewSwitch" role="tablist" aria-label="Board views">
+      <button class="vsBtn on" data-view="board" role="tab" aria-selected="true" data-i18n="viewBoard">Board</button>
+      <button class="vsBtn" data-view="list" role="tab" aria-selected="false" data-i18n="viewList">List</button>
+      <button class="vsBtn" data-view="calendar" role="tab" aria-selected="false" data-i18n="viewCalendar">Calendar</button>
+      <button class="vsBtn" data-view="timeline" role="tab" aria-selected="false" data-i18n="viewTimeline">Timeline</button>
+    </div>
+
     <div id="filterBar" class="filterBar hidden">
       <select id="filterPrio"><option value="" data-i18n="allPriorities">All priorities</option><option value="urgent" data-i18n="prioUrgent">Urgent</option><option value="high" data-i18n="prioHigh">High</option><option value="normal" data-i18n="prioNormal">Normal</option><option value="low" data-i18n="prioLow">Low</option></select>
       <select id="filterTag"><option value="" data-i18n="allTags">All tags</option><option value="report" data-i18n="tagReport">report</option><option value="slides" data-i18n="tagSlides">slides</option><option value="research" data-i18n="tagResearch">research</option><option value="coding" data-i18n="tagCoding">coding</option><option value="other" data-i18n="tagOther">other</option></select>
@@ -177,6 +184,30 @@
       <div class="col" data-status="doing"><h2><span data-i18n="colDoing">Doing</span> <span class="count"></span></h2><div class="list"></div></div>
       <div class="col" data-status="done"><h2><span data-i18n="colDone">Done</span> <span class="count"></span></h2><div class="list"></div></div>
     </section>
+
+    <div id="listView" class="listView hidden">
+      <table class="listTable">
+        <thead><tr>
+          <th data-sort="title" class="sortable" tabindex="0"><span data-i18n="thTitle">Task</span> ↕</th>
+          <th data-sort="owner_id" class="sortable" tabindex="0"><span data-i18n="thOwner">Owner</span> ↕</th>
+          <th data-sort="status" class="sortable" tabindex="0"><span data-i18n="thStatus">Status</span> ↕</th>
+          <th data-sort="priority" class="sortable" tabindex="0"><span data-i18n="priority">Priority</span> ↕</th>
+          <th data-sort="deadline" class="sortable" tabindex="0"><span data-i18n="labelDue">Due date</span> ↕</th>
+        </tr></thead>
+        <tbody id="listBody"></tbody>
+      </table>
+    </div>
+
+    <div id="calView" class="calView hidden">
+      <div class="calHead">
+        <button id="calPrev" class="ghost small" aria-label="Previous month">←</button>
+        <b id="calTitle"></b>
+        <button id="calNext" class="ghost small" aria-label="Next month">→</button>
+      </div>
+      <div id="calGrid" class="calGrid"></div>
+    </div>
+
+    <div id="tlView" class="tlView hidden"><div id="tlGrid" class="tlGrid"></div></div>
 
     <details id="activityCard" class="card activity">
       <summary><h2 data-i18n="recentActivity">Recent activity</h2><span class="acCount"></span></summary>

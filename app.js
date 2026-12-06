@@ -179,6 +179,8 @@ const STR = {
     tagsUpdated: "Tags updated",
     allPriorities: "All priorities", allTags: "All tags", allMembers: "All members", filterClear: "Clear",
     emptyFiltered: "No tasks match these filters.",
+    viewBoard: "Board", viewList: "List", viewCalendar: "Calendar", viewTimeline: "Timeline",
+    thTitle: "Task", thOwner: "Owner", thStatus: "Status",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
   },
   bm: {
@@ -329,6 +331,8 @@ const STR = {
     tagsUpdated: "Tag dikemas kini",
     allPriorities: "Semua keutamaan", allTags: "Semua tag", allMembers: "Semua ahli", filterClear: "Kosongkan",
     emptyFiltered: "Tiada tugasan sepadan dengan penapis ini.",
+    viewBoard: "Papan", viewList: "Senarai", viewCalendar: "Kalendar", viewTimeline: "Garis masa",
+    thTitle: "Tugasan", thOwner: "Pemilik", thStatus: "Status",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
   },
 };
@@ -693,6 +697,7 @@ function render() {
   $("#progText").textContent = mine.length ? `${doneN}/${mine.length} ${t("tasksDone")}` : t("noTasksYet");
 
   updateAlertBar();
+  renderActiveView();
 
   $("#contrib").innerHTML = members.map((m) => {
     const mine = tasks.filter((x) => x.owner_id === m.id);
@@ -1158,6 +1163,145 @@ async function buildReport() {
     toast(t("reportDone"));
   } catch (err) { $("#reportStatus").textContent = err.message || t("reportSmoothFail"); }
   finally { $("#reportGo").disabled = false; }
+}
+
+// ---------- Extra views: List / Calendar / Timeline ----------
+let curView = "board";
+function showView(v) {
+  curView = v;
+  document.querySelectorAll(".vsBtn").forEach((b) => {
+    const on = b.dataset.view === v;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-selected", String(on));
+  });
+  $("#listView").classList.toggle("hidden", v !== "list");
+  $("#calView").classList.toggle("hidden", v !== "calendar");
+  $("#tlView").classList.toggle("hidden", v !== "timeline");
+  const board = $(".board"), tabs = $("#colTabs");
+  const mobile = board.classList;
+  board.classList.toggle("hidden", v !== "board");
+  tabs.classList.toggle("hidden", v !== "board");
+  if (v === "list") renderList();
+  if (v === "calendar") renderCalendar();
+  if (v === "timeline") renderTimeline();
+}
+$("#viewSwitch").addEventListener("click", (e) => {
+  const b = e.target.closest(".vsBtn"); if (!b) return;
+  showView(b.dataset.view);
+});
+
+let listSort = { key: "deadline", dir: 1 };
+function renderList() {
+  const mem = (id) => members.find((x) => x.id === id);
+  let rows = [...tasks];
+  if (myOwner) rows = rows.filter((x) => x.owner_id === myOwner);
+  if (filters.prio || filters.tag || filters.member) rows = rows.filter(matchesFilters);
+  const val = (tk) => {
+    switch (listSort.key) {
+      case "title": return String(tk.title || "").toLowerCase();
+      case "owner_id": return (mem(tk.owner_id)?.name || "zzz").toLowerCase();
+      case "status": return tk.status || "";
+      case "priority": return tk.priority || "normal";
+      case "deadline": return tk.deadline || "9999-99-99";
+      default: return "";
+    }
+  };
+  rows.sort((a, b) => val(a).localeCompare(val(b)) * listSort.dir);
+  const statusLbl = { todo: t("colTodo"), doing: t("colDoing"), done: t("colDone") };
+  $("#listBody").innerHTML = rows.map((tk) => {
+    const d = tk.deadline ? daysUntil(tk.deadline) : null;
+    const late = d !== null && d < 0 && tk.status !== "done";
+    return `<tr tabindex="0">
+      <td>${esc(tk.title)}${prioFlag(tk.priority)}</td>
+      <td>${esc(mem(tk.owner_id)?.name || t("unassigned"))}</td>
+      <td><span class="stDot ${tk.status}"></span>${statusLbl[tk.status]}</td>
+      <td>${t("prio_" + (tk.priority || "normal"))}</td>
+      <td class="${late ? "lateTxt" : ""}">${tk.deadline ? fmtDate(tk.deadline) : "—"}</td>
+    </tr>`;
+  }).join("") || `<tr><td colspan="5"><div class="empty">${t("emptyFiltered")}</div></td></tr>`;
+}
+$("#listView").addEventListener("click", (e) => {
+  const th = e.target.closest("th.sortable"); if (!th) return;
+  const key = th.dataset.sort;
+  if (listSort.key === key) listSort.dir *= -1; else { listSort.key = key; listSort.dir = 1; }
+  renderList();
+});
+$("#listView").addEventListener("keydown", (e) => {
+  const th = e.target.closest("th.sortable"); if (!th || (e.key !== "Enter" && e.key !== " ")) return;
+  e.preventDefault();
+  const key = th.dataset.sort;
+  if (listSort.key === key) listSort.dir *= -1; else { listSort.key = key; listSort.dir = 1; }
+  renderList();
+});
+
+let calMonth = null; // {y, m} 0-based; defaults to current month
+function renderCalendar() {
+  const now0 = new Date();
+  if (!calMonth) calMonth = { y: now0.getFullYear(), m: now0.getMonth() };
+  const { y, m } = calMonth;
+  $("#calTitle").textContent = new Date(y, m, 1).toLocaleDateString(lang === "bm" ? "ms-MY" : "en-MY", { month: "long", year: "numeric" });
+  const first = new Date(y, m, 1);
+  const startPad = (first.getDay() + 6) % 7; // Monday-first
+  const days = new Date(y, m + 1, 0).getDate();
+  let cells = "";
+  const weekLbl = [1, 2, 3, 4, 5, 6, 0].map((i) => new Date(2023, 0, i).toLocaleDateString(lang === "bm" ? "ms-MY" : "en-MY", { weekday: "short" }));
+  cells += weekLbl.map((w) => `<div class="calCell calWeek">${esc(w)}</div>`).join("");
+  for (let i = 0; i < startPad; i++) cells += `<div class="calCell off"></div>`;
+  let mine = tasks;
+  if (myOwner) mine = mine.filter((x) => x.owner_id === myOwner);
+  if (filters.prio || filters.tag || filters.member) mine = mine.filter(matchesFilters);
+  for (let d = 1; d <= days; d++) {
+    const iso = [y, String(m + 1).padStart(2, "0"), String(d).padStart(2, "0")].join("-");
+    const dayTasks = mine.filter((x) => x.deadline === iso);
+    const isToday = iso === now().slice(0, 10);
+    cells += `<div class="calCell ${isToday ? "today" : ""}"><b>${d}</b>${dayTasks.map((tk) =>
+      `<span class="calTask ${tk.status === "done" ? "done" : ""} ${tk.priority === "urgent" ? "urgent" : ""}" title="${esc(tk.title)}">${tk.status === "done" ? "✓ " : ""}${esc(tk.title)}</span>`).join("")}</div>`;
+  }
+  $("#calGrid").innerHTML = cells;
+}
+$("#calPrev").onclick = () => { calMonth = calMonth || { y: new Date().getFullYear(), m: new Date().getMonth() }; calMonth.m--; if (calMonth.m < 0) { calMonth.m = 11; calMonth.y--; } renderCalendar(); };
+$("#calNext").onclick = () => { calMonth = calMonth || { y: new Date().getFullYear(), m: new Date().getMonth() }; calMonth.m++; if (calMonth.m > 11) { calMonth.m = 0; calMonth.y++; } renderCalendar(); };
+
+function renderTimeline() {
+  let mine = tasks;
+  if (myOwner) mine = mine.filter((x) => x.owner_id === myOwner);
+  if (filters.prio || filters.tag || filters.member) mine = mine.filter(matchesFilters);
+  const dated = mine.filter((x) => x.deadline);
+  if (!dated.length) { $("#tlGrid").innerHTML = `<div class="empty">${t("emptyFiltered")}</div>`; return; }
+  const today0 = today();
+  const min = dated.reduce((mn, x) => {
+    const c = new Date(String(x.created_at || x.deadline) + (String(x.created_at || "").length === 10 ? "T00:00:00" : ""));
+    const d = new Date(x.deadline + "T00:00:00");
+    return c < mn ? c : (d < mn ? d : mn);
+  }, today0);
+  const max = dated.reduce((mx, x) => new Date(x.deadline + "T00:00:00") > mx ? new Date(x.deadline + "T00:00:00") : mx, today0);
+  const span = Math.max(1, Math.round((max - min) / 86400000) + 2);
+  const pct = (date) => Math.min(100, Math.max(0, (Math.round((date - min) / 86400000)) / span * 100));
+  const rows = dated.map((tk) => {
+    const c = new Date(String(tk.created_at || tk.deadline) + (String(tk.created_at || "").length === 10 ? "T00:00:00" : ""));
+    const start = c < min ? min : c;
+    const left = pct(start), width = Math.max(2, pct(new Date(tk.deadline + "T00:00:00")) - left);
+    const mem = members.find((m) => m.id === tk.owner_id);
+    return `<div class="tlRow">
+      <span class="tlLabel">${esc(tk.title)}${prioFlag(tk.priority)}</span>
+      <div class="tlTrack"><i class="tlBar ${tk.status} ${tk.priority === "urgent" ? "urgent" : ""}" style="left:${left}%;width:${width}%"></i>
+        ${tk.status !== "done" ? `<i class="tlToday" style="left:${pct(today0)}%"></i>` : ""}</div>
+      <span class="tlDate">${fmtDate(tk.deadline)}</span>
+    </div>`;
+  }).join("");
+  const months = Math.ceil(span / 30);
+  const ticks = Array.from({ length: Math.min(6, Math.max(2, months)) }, (_, i) => {
+    const d = new Date(min); d.setDate(d.getDate() + Math.round(span * i / Math.min(6, Math.max(2, months))));
+    return `<span style="left:${pct(d)}%">${d.toLocaleDateString(lang === "bm" ? "ms-MY" : "en-MY", { day: "numeric", month: "short" })}</span>`;
+  }).join("");
+  $("#tlGrid").innerHTML = `<div class="tlRow tlHead"><span class="tlLabel"></span><div class="tlTrack tlTicks">${ticks}</div><span class="tlDate"></span></div>` + rows;
+}
+
+// re-render whichever view is active when data changes
+function renderActiveView() {
+  if (curView === "list") renderList();
+  else if (curView === "calendar") renderCalendar();
+  else if (curView === "timeline") renderTimeline();
 }
 
 // ---------- Priority, tags & filters ----------
