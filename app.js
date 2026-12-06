@@ -204,6 +204,7 @@ const STR = {
     linkTitlePh: "Title (optional)", linkAdd: "Add", linkBadUrl: "That doesn't look like a link — include https://",
     linkAdded: "Link attached", linkRemove: "Remove",
     notifInbox: "Notifications", notifInboxTitle: "Since you last looked", notifEmpty: "You're all caught up. 🎉",
+    searchPh: "Search tasks, comments, notes… (Ctrl+K)", searching: "Searching…", searchNone: "Nothing found — try another word.",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
   },
   bm: {
@@ -379,6 +380,7 @@ const STR = {
     linkTitlePh: "Tajuk (pilihan)", linkAdd: "Tambah", linkBadUrl: "Itu nampak bukan pautan — sertakan https://",
     linkAdded: "Pautan dilampirkan", linkRemove: "Buang",
     notifInbox: "Pemberitahuan", notifInboxTitle: "Sejak anda lihat terakhir", notifEmpty: "Semua sudah dibaca. 🎉",
+    searchPh: "Cari tugasan, komen, nota… (Ctrl+K)", searching: "Mencari…", searchNone: "Tiada jumpa — cuba perkataan lain.",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
   },
 };
@@ -1616,9 +1618,81 @@ function notesInput() {
   notesSaving = setTimeout(saveNotes, 1200); // autosave debounce
 }
 
+// ---------- Global search (Ctrl+K) ----------
+let searchBoards = null; // cache of fetched cross-board tasks
+function openSearch() {
+  openDialogSel("#searchDialog");
+  $("#searchInput").value = "";
+  $("#searchResults").innerHTML = "";
+  $("#searchStatus").textContent = "";
+  $("#searchInput").focus();
+}
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    openSearch();
+  }
+});
+function localSearch(q) {
+  const ql = q.toLowerCase();
+  const hits = [];
+  if (!groupId) return hits;
+  for (const tk of tasks) {
+    if (String(tk.title || "").toLowerCase().includes(ql)) hits.push({ board: groupName, href: location.href, kind: "task", text: tk.title });
+  }
+  for (const c of allComments) {
+    if (String(c.text || "").toLowerCase().includes(ql)) {
+      const tk = tasks.find((x) => x.id === c.task_id);
+      hits.push({ board: groupName, href: location.href, kind: "comment", text: `${c.who}: ${c.text}`, task: tk?.title });
+    }
+  }
+  if (notesText && notesText.toLowerCase().includes(ql)) {
+    const idx = notesText.toLowerCase().indexOf(ql);
+    const snip = notesText.slice(Math.max(0, idx - 40), idx + 60).replace(/\n/g, " ");
+    hits.push({ board: groupName, href: location.href, kind: "note", text: snip });
+  }
+  return hits;
+}
+async function crossBoardSearch(q) {
+  if (!searchBoards) {
+    const boards = await getMyBoards();
+    const out = [];
+    for (const b of boards.slice(0, 12)) {
+      if (b.id === groupId) continue;
+      try {
+        const ts = await getDocs(query(collection(fdb, "groups", b.id, "tasks")));
+        ts.forEach((d) => out.push({ board: b.name, href: `?g=${encodeURIComponent(b.id)}`, kind: "task", text: d.data().title }));
+      } catch {}
+    }
+    searchBoards = out;
+  }
+  const ql = q.toLowerCase();
+  return searchBoards.filter((r) => String(r.text || "").toLowerCase().includes(ql));
+}
+let searchTimer;
+$("#searchInput").addEventListener("input", (e) => {
+  const q = e.target.value.trim();
+  clearTimeout(searchTimer);
+  if (q.length < 2) { $("#searchResults").innerHTML = ""; $("#searchStatus").textContent = ""; return; }
+  $("#searchStatus").textContent = t("searching");
+  searchTimer = setTimeout(async () => {
+    const local = localSearch(q);
+    let cross = [];
+    if (q.length >= 3) cross = await crossBoardSearch(q).catch(() => []);
+    $("#searchStatus").textContent = "";
+    const all = [...local, ...cross];
+    $("#searchResults").innerHTML = all.length ? all.slice(0, 30).map((r) => `<a class="srRow" href="${r.href}">
+        <span class="srKind ${r.kind}">${r.kind === "task" ? "📋" : r.kind === "comment" ? "💬" : "📝"}</span>
+        <span class="srText">${esc(r.text)}</span>
+        <span class="srBoard">${esc(r.board)}</span>
+      </a>`).join("") : `<div class="empty">${t("searchNone")}</div>`;
+  }, 250);
+});
+
 // ---------- Notifications inbox ----------
 // Items from the activity log + comments since last seen, relevant to me:
 // @mentions, comments on my tasks, tasks assigned to me, status changes on my tasks.
+// ---------- Notifications inbox ----------
 const seenKey = () => "gk_seen_" + groupId;
 function myNotifs() {
   if (!myOwner) return [];

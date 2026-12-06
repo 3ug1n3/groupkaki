@@ -325,6 +325,18 @@ dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:16px 
   .listTable td:nth-child(4){display:none}
 }
 
+/* ---------- Global search ---------- */
+.searchDialog{padding:12px}
+.searchBar input{margin:0;font-size:16px}
+.searchResults{max-height:56vh;overflow:auto;margin:6px 0}
+.srRow{display:flex;align-items:center;gap:10px;padding:10px 8px;border-radius:var(--r-sm);text-decoration:none;color:var(--ink);
+  border:1px solid transparent;font-size:14px}
+.srRow:hover{background:var(--hl-soft);border-color:var(--ink)}
+.srKind{flex:none}
+.srText{flex:1;min-width:0;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srBoard{flex:none;font:700 11px var(--body);background:var(--soft2);color:var(--ink2);border-radius:999px;padding:3px 8px;
+  max-width:30%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
 /* ---------- Notifications inbox ---------- */
 .notifPanel{position:relative}
 .notifPanel>summary{list-style:none;cursor:pointer;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;
