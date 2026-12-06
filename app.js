@@ -216,6 +216,9 @@ const STR = {
     timeDoneTask: "This task is already done — reopen it to track time.", timeTotalLbl: "logged",
     naiImprove: "✨ Improve", naiShorten: "✂ Shorten", naiToBM: "🇲🇾 → BM", naiToEN: "🇬🇧 → EN", naiTasks: "📋 → Tasks",
     notesAITasks: "Selection loaded into the AI splitter — check and add.",
+    dupBoard: "Duplicate board for next assignment", dupNamePrompt: "Name for the new board:",
+    dupKeepProgress: "Keep the current progress (statuses, ticks)?\n\nOK = keep progress — Cancel = fresh board (everything To do)",
+    dupDone: "Board duplicated 🎉",
     msNamePh: "e.g. Draft done", msAdd: "Add", msNone: "No milestones yet.", msNeedName: "Give the milestone a name.",
     msDelete: "Delete milestone", msLinkLbl: "Milestone:", msNone2: "— none —", msDone: "milestone done! 🎉",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
@@ -405,6 +408,9 @@ const STR = {
     timeDoneTask: "Tugasan ini dah siap — buka semula untuk jejak masa.", timeTotalLbl: "direkodkan",
     naiImprove: "✨ Baik pulih", naiShorten: "✂ Ringkaskan", naiToBM: "🇲🇾 → BM", naiToEN: "🇬🇧 → EN", naiTasks: "📋 → Tugasan",
     notesAITasks: "Pilihan dimuatkan ke pembahagi AI — semak dan tambah.",
+    dupBoard: "Pendahkan papan untuk tugasan seterusnya", dupNamePrompt: "Nama papan baharu:",
+    dupKeepProgress: "Kekalkan kemajuan semasa (status, tanda)?\n\nOK = kekal — Batal = papan baharu (semua Belum mula)",
+    dupDone: "Papan diduplikasi 🎉",
     msNamePh: "cth. Draf siap", msAdd: "Tambah", msNone: "Belum ada tonggak.", msNeedName: "Beri tonggak ini nama.",
     msDelete: "Padam tonggak", msLinkLbl: "Tonggak:", msNone2: "— tiada —", msDone: "tonggak siap! 🎉",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
@@ -1662,6 +1668,67 @@ function notesInput() {
   notesSaving = setTimeout(saveNotes, 1200); // autosave debounce
 }
 
+// ---------- Duplicate board / save as template ----------
+async function duplicateBoard() {
+  $("#moreMenu").removeAttribute("open");
+  const name = prompt(t("dupNamePrompt"), `${groupName} (2)`);
+  if (!name) return;
+  const keepProgress = confirm(t("dupKeepProgress"));
+  try {
+    // read everything we need in parallel
+    const [ms, ts, miles] = await Promise.all([
+      getDocs(query(col(groupId, "members"), orderBy("order"))),
+      getDocs(query(col(groupId, "tasks"), orderBy("created_at"))),
+      getDocs(query(col(groupId, "milestones"), orderBy("order"))),
+    ]);
+    const g = await addDoc(collection(fdb, "groups"), {
+      name: name.trim(), subject: groupMeta.subject || "", due_date: null, created_at: now(),
+      has_review: !!groupMeta.has_review, automations: groupMeta.automations || {},
+      brief_text: groupMeta.brief_text || "", rubric_text: groupMeta.rubric_text || "",
+    });
+    const b = writeBatch(fdb);
+    // members: new ids, keep order + names; map old->new
+    const memberMap = {};
+    let order = 0;
+    ms.docs.forEach((d) => {
+      const data = d.data();
+      const newId = doc(col(g.id, "members")).id;
+      memberMap[d.id] = newId;
+      b.set(doc(fdb, "groups", g.id, "members", newId), { name: data.name, order: data.order ?? order++ });
+    });
+    // milestones: new ids, map old->new
+    const msMap = {};
+    miles.docs.forEach((d) => {
+      const data = d.data();
+      const newId = doc(col(g.id, "milestones")).id;
+      msMap[d.id] = newId;
+      b.set(doc(fdb, "groups", g.id, "milestones", newId), { name: data.name, due: null, order: data.order ?? 0 });
+    });
+    // tasks: two passes (ids first, then remap depends_on)
+    const taskIds = ts.docs.map(() => doc(col(g.id, "tasks")).id);
+    const taskMap = {};
+    ts.docs.forEach((d, i) => { taskMap[d.id] = taskIds[i]; });
+    ts.docs.forEach((d, i) => {
+      const x = d.data();
+      b.set(doc(fdb, "groups", g.id, "tasks", taskIds[i]), {
+        title: x.title, owner_id: x.owner_id ? (memberMap[x.owner_id] || null) : null,
+        deadline: null, status: keepProgress ? x.status : "todo",
+        priority: x.priority || null, tags: Array.isArray(x.tags) ? x.tags : [], effort: x.effort || null,
+        milestone_id: x.milestone_id ? (msMap[x.milestone_id] || null) : null,
+        depends_on: x.depends_on ? (taskMap[x.depends_on] || null) : null,
+        checklist: Array.isArray(x.checklist) ? x.checklist.map((c) => ({ ...c, done: keepProgress ? c.done : false })) : [],
+        links: Array.isArray(x.links) ? x.links : [],
+        created_at: new Date(Date.now() + i).toISOString(), updated_at: serverTimestamp(), updated_by: null,
+      });
+    });
+    await b.commit();
+    await rememberBoard(g.id, name.trim(), groupMeta.subject || "", "");
+    toast(t("dupDone"));
+    location.href = `?g=${g.id}`;
+  } catch (err) { alert(err.message); }
+}
+
+// ---------- AI helper in notes ----------
 // ---------- AI helper in notes ----------
 let notesSel = null; // {start, end} of the current selection in the notes textarea
 $("#notesText").addEventListener("select", () => {
@@ -3122,6 +3189,7 @@ if (groupId) {
   $("#milestoneBar").addEventListener("click", (e) => { const chip = e.target.closest(".msChip"); if (chip) { showView("timeline"); } });
   $("#timeToggle").onclick = toggleTimer;
   $("#timeAdd").onclick = addManualTime;
+  $("#dupBoardBtn").onclick = duplicateBoard;
   $("#notesEditBtn").onclick = async () => {
     if (!notesEditing) { notesEditing = true; renderNotes(); $("#notesText").focus(); }
     else {
