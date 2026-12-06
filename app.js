@@ -190,6 +190,7 @@ const STR = {
     notesSavedHint: "saves automatically as you type",
     weeklyBtn: "What happened this week?", weeklyTitle: "What happened this week?", weeklyReading: "Reading the week's activity…",
     weeklyDoneL: "Done this week", weeklyProgL: "Progress", weeklyRiskL: "Risks", weeklyNextL: "Next steps",
+    notesConflict: "Someone else changed the notes while you were editing. Cancel and re-open to see their version, or OK to overwrite with yours.",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
   },
   bm: {
@@ -351,6 +352,7 @@ const STR = {
     notesSavedHint: "simpan secara automatik semasa anda menaip",
     weeklyBtn: "Apa berlaku minggu ini?", weeklyTitle: "Apa berlaku minggu ini?", weeklyReading: "Membaca aktiviti minggu ini…",
     weeklyDoneL: "Siap minggu ini", weeklyProgL: "Kemajuan", weeklyRiskL: "Risiko", weeklyNextL: "Langkah seterusnya",
+    notesConflict: "Seseorang mengubah nota semasa anda menyunting. Batal dan buka semula untuk lihat versi mereka, atau OK untuk tulis ganti dengan versi anda.",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
   },
 };
@@ -1434,11 +1436,18 @@ function watchNotes() {
     if (!notesEditing) {
       notesText = data.text || "";
       $("#notesView").innerHTML = notesText ? mdRender(notesText) : `<div class="empty">${t("notesEmpty")}</div>`;
-    }
+    } else notesRemote = data.text || ""; // remember what others changed; warn on save
   }, () => {});
 }
+let notesRemote = null;
 async function saveNotes() {
-  notesText = $("#notesText").value;
+  const local = $("#notesText").value;
+  // warn if someone else saved while we were editing (before overwriting their text)
+  if (notesEditing && notesRemote != null && notesRemote !== local && notesRemote !== notesText) {
+    if (!confirm(t("notesConflict"))) return; // user re-reads and decides
+  }
+  notesText = local;
+  notesRemote = null;
   try { await setDoc(notesDoc(), { text: notesText.slice(0, 60000), updated_at: now() }); } catch {}
 }
 function notesInput() {
