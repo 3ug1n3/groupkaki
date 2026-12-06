@@ -142,6 +142,7 @@
             <button id="viewShareBtn" class="ghost" data-i18n="viewShare">Share view-only link</button>
             <button id="icsBtn" class="ghost" data-i18n="icsExport">Add deadlines to calendar</button>
             <small data-i18n="grpTeam">Team</small>
+            <button id="weeklyBtn" class="ghost" data-i18n="weeklyBtn">What happened this week?</button>
             <button id="minutesBtn" class="ghost" data-i18n="minutesTitle">Minutes → tasks</button>
             <button id="digestBtn" class="ghost" data-i18n="dailyUpdate">Daily update</button>
             <button id="meetBtn" class="ghost" data-i18n="planMeeting">Plan a meeting</button>
@@ -360,6 +361,18 @@
         <button id="commentsClose" type="button" class="ghost" data-i18n="close">Close</button>
       </menu>
     </div>
+  </dialog>
+
+  <dialog id="weeklyDialog">
+    <form method="dialog">
+      <h2 data-i18n="weeklyTitle">What happened this week?</h2>
+      <p id="weeklyStatus" class="hint"></p>
+      <div id="weeklyResult"></div>
+      <menu>
+        <button value="cancel" class="ghost" data-i18n="close">Close</button>
+        <button id="weeklyCopy" type="button" class="small hidden" data-i18n="copy">Copy</button>
+      </menu>
+    </form>
   </dialog>
 
   <dialog id="minutesDialog">

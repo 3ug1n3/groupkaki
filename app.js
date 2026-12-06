@@ -188,6 +188,8 @@ const STR = {
     notesTitle: "Group notes", notesHint2: "references, ideas, links", notesEmpty: "No notes yet — add references, ideas and links here.",
     notesEdit: "Edit", notesDone: "Done", notesPh: "Shared notes… **bold** # heading - list item [link](https://…)",
     notesSavedHint: "saves automatically as you type",
+    weeklyBtn: "What happened this week?", weeklyTitle: "What happened this week?", weeklyReading: "Reading the week's activity…",
+    weeklyDoneL: "Done this week", weeklyProgL: "Progress", weeklyRiskL: "Risks", weeklyNextL: "Next steps",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
   },
   bm: {
@@ -347,6 +349,8 @@ const STR = {
     notesTitle: "Nota kumpulan", notesHint2: "rujukan, idea, pautan", notesEmpty: "Belum ada nota — tambah rujukan, idea dan pautan di sini.",
     notesEdit: "Sunting", notesDone: "Selesai", notesPh: "Nota kongsi… **tebal** # tajuk - senarai [pautan](https://…)",
     notesSavedHint: "simpan secara automatik semasa anda menaip",
+    weeklyBtn: "Apa berlaku minggu ini?", weeklyTitle: "Apa berlaku minggu ini?", weeklyReading: "Membaca aktiviti minggu ini…",
+    weeklyDoneL: "Siap minggu ini", weeklyProgL: "Kemajuan", weeklyRiskL: "Risiko", weeklyNextL: "Langkah seterusnya",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
   },
 };
@@ -1355,8 +1359,49 @@ function applyFiltersUI() {
 function renderTagsEditor(el, task) {
   el.innerHTML = TAGS.map((x) => `<label class="tgPick"><input type="checkbox" data-tag="${x}" ${Array.isArray(task.tags) && task.tags.includes(x) ? "checked" : ""} /><span>${t("tag_" + x)}</span></label>`).join("");
 }
+// ---------- AI weekly summary ----------
+async function runWeekly() {
+  openDialogSel("#weeklyDialog");
+  $("#weeklyStatus").textContent = t("weeklyReading");
+  $("#weeklyResult").innerHTML = "";
+  $("#weeklyCopy").classList.add("hidden");
+  const weekAgo = Date.now() - 7 * 86400000;
+  const recent = activity.filter((a) => new Date(a.at) >= weekAgo);
+  try {
+    const r = await fetch("/api/breakdown", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "weekly", lang,
+        board: { name: groupName, due_date: groupMeta.due || null, today: now().slice(0, 10) },
+        members: members.map((m) => m.name),
+        activity: recent.map((a) => ({ who: a.who, what: a.what, task: a.task, at: a.at })),
+        tasks: tasks.map((x) => ({
+          title: x.title, owner: members.find((m) => m.id === x.owner_id)?.name || null,
+          status: x.status, deadline: x.deadline || null, priority: x.priority || null,
+        })),
+      }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || t("aiError"));
+    $("#weeklyStatus").textContent = "";
+    const secs = [["✅", "weeklyDoneL", j.done], ["📊", "weeklyProgL", j.progress], ["⚠️", "weeklyRiskL", j.risks], ["🎯", "weeklyNextL", j.next]];
+    $("#weeklyResult").innerHTML = secs.filter(([, , v]) => v).map(([icon, lbl, v]) => `<div class="wkRow">
+        <b>${icon} ${t(lbl)}</b>
+        <p>${esc(v)}</p>
+      </div>`).join("");
+    $("#weeklyCopy").classList.remove("hidden");
+    window.__weeklyText = secs.filter(([, , v]) => v).map(([, lbl, v]) => `${t(lbl)}: ${v}`).join("\n\n");
+  } catch (err) { $("#weeklyStatus").textContent = err.message; }
+}
+async function copyWeekly() {
+  const text = `${t("weeklyTitle")} — ${groupName}\n\n${window.__weeklyText || ""}`;
+  try { await navigator.clipboard.writeText(text); toast(t("digestCopied")); }
+  catch { prompt(t("copyThisLink"), text); }
+}
+
 // ---------- Shared group notes ----------
 // One markdown-ish doc per board, live-updated. Rendered read-only with an Edit toggle.
+// ---------- Shared group notes ----------
 let notesText = "", notesEditing = false, notesSaving = null;
 const notesDoc = () => doc(fdb, "groups", groupId, "notes", "main");
 function mdRender(src) {
@@ -2435,6 +2480,8 @@ if (groupId) {
   $("#minutesBtn").onclick = () => { openDialogSel("#minutesDialog"); $("#minutesStatus").textContent = ""; };
   $("#minutesGo").onclick = runMinutes;
   $("#minutesApply").onclick = applyMinutes;
+  $("#weeklyBtn").onclick = runWeekly;
+  $("#weeklyCopy").onclick = copyWeekly;
   $("#commentSend").onclick = sendComment;
   $("#commentsClose").onclick = () => { commentsTaskId = null; $("#commentsDialog").close(); };
   $("#depsSave").onclick = saveDeps;

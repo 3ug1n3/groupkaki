@@ -254,6 +254,34 @@ Return ONLY JSON: {"create":[{"title":"...","owner":"...","deadline":"YYYY-MM-DD
   }
 }
 
+// mode:"weekly" — "What happened this week?" summary of activity, progress, risks, next steps.
+async function weekly(req, res, board, activity, tasks, members, lang) {
+  const prompt = `You summarise a week in a Malaysian university group assignment board (GroupKaki).
+Output language: ${lang === "bm" ? "Bahasa Melayu santai" : "casual but clear English"}.
+Board: "${board.name}"${board.due_date ? `, submission due ${board.due_date}` : ""}. Today: ${board.today}.
+Members: ${members.join(", ") || "unknown"}.
+Current tasks (title | owner | status | deadline${" | priority"}):
+${tasks.map((tk) => `- ${tk.title} | ${tk.owner || "unassigned"} | ${tk.status} | ${tk.deadline || "none"}${tk.priority ? ` | ${tk.priority}` : ""}`).join("\n")}
+Activity from the last 7 days (who, what, task, when):
+${activity.slice(0, 80).map((a) => `- ${a.who}: ${a.what} "${a.task}" (${a.at})`).join("\n") || "(no recorded activity)"}
+Write a short weekly update with EXACTLY these four sections, each 1-2 sentences:
+1. "done": what moved this week (name names).
+2. "progress": overall state vs the deadline.
+3. "risks": overdue/blocked/quiet members who need attention.
+4. "next": the 2-3 most important next steps.
+Return ONLY JSON: {"done":"...","progress":"...","risks":"...","next":"..."}`;
+
+  try {
+    const out = await askILMU([{ role: "user", content: prompt }], 0.3);
+    const json = firstJSON(out);
+    const clean = (s) => String(s || "").slice(0, 400).trim();
+    res.status(200).json({ done: clean(json.done), progress: clean(json.progress), risks: clean(json.risks), next: clean(json.next) });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "AI could not summarise this week. Try again." });
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
   const { mode } = req.body || {};
@@ -304,6 +332,11 @@ export default async function handler(req, res) {
     const { board, text, tasks = [], members = [], lang = "en" } = req.body || {};
     if (!text) return res.status(400).json({ error: "No text" });
     return minutes(req, res, board || {}, text, tasks, members, lang);
+  }
+
+  if (mode === "weekly") {
+    const { board, activity = [], tasks = [], members = [], lang = "en" } = req.body || {};
+    return weekly(req, res, board || {}, activity, tasks, members, lang);
   }
 
   const { text, members = [], today } = req.body || {};
