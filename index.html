@@ -253,6 +253,18 @@
       <p class="hint" data-i18n="reportHint">Pick and order the saved parts, then download one .docx with everything.</p>
       <div id="reportParts"></div>
       <label class="chk"><input type="checkbox" id="reportSmooth" /> <span data-i18n="reportSmoothLbl">Let AI smooth the transitions</span></label>
+      <details id="rubricWrap" class="pasteAlt">
+        <summary data-i18n="rubricTitle">Check marks against the rubric first</summary>
+        <label class="drop" id="rubricDrop">
+          <input type="file" id="rubricFile" accept=".pdf,.docx,.txt" />
+          <b id="rubricDropTitle" data-i18n="rubricDropTitle">Upload the marking rubric</b>
+          <small id="rubricDropSub" data-i18n="rubricDropSub">PDF, Word (.docx) or text · or drag it here</small>
+        </label>
+        <textarea id="rubricText" rows="5" data-i18n-ph="rubricPastePh" placeholder="…"></textarea>
+        <button id="rubricGo" type="button" class="small" data-i18n="rubricGo">Check against rubric</button>
+        <p id="rubricStatus" class="hint"></p>
+        <div id="rubricResult"></div>
+      </details>
       <p id="reportStatus" class="hint"></p>
       <menu>
         <button value="cancel" class="ghost" data-i18n="close">Close</button>

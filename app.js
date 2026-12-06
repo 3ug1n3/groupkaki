@@ -141,6 +141,11 @@ const STR = {
     darkMode: "Dark mode", lightMode: "Light mode",
     ctaDemo: "Try a demo board", demoBuilding: "Building the demo…", loadingBoard: "Loading board…",
     loadStuck: "Could not load — tap to retry",
+    rubricTitle: "Check marks against the rubric first", rubricDropTitle: "Upload the marking rubric",
+    rubricDropSub: "PDF, Word (.docx) or text · or drag it here", rubricPastePh: "…or paste the rubric here",
+    rubricGo: "Check against rubric", rubricNeed: "Upload or paste the rubric first.",
+    rubricNeedReport: "No saved parts to check — save parts via 'Check my work' first.",
+    rubricMarking: "Marking your report against the rubric…", rubricDone: "Rubric check done",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
   },
   bm: {
@@ -253,6 +258,11 @@ const STR = {
     darkMode: "Mod gelap", lightMode: "Mod cerah",
     ctaDemo: "Cuba papan demo", demoBuilding: "Membina demo…", loadingBoard: "Memuatkan papan…",
     loadStuck: "Tak dapat muat — ketik untuk cuba semula",
+    rubricTitle: "Semak markah dengan rubrik dahulu", rubricDropTitle: "Muat naik rubrik pemarkahan",
+    rubricDropSub: "PDF, Word (.docx) atau teks · atau seret ke sini", rubricPastePh: "…atau tampal rubrik di sini",
+    rubricGo: "Semak dengan rubrik", rubricNeed: "Muat naik atau tampal rubrik dahulu.",
+    rubricNeedReport: "Tiada bahagian disimpan untuk disemak — simpan bahagian melalui 'Semak kerja saya' dahulu.",
+    rubricMarking: "Menanda laporan anda dengan rubrik…", rubricDone: "Semakan rubrik selesai",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
   },
 };
@@ -534,7 +544,7 @@ async function loadBoard() {
     $("#avatars").innerHTML = members.map(avatar).join("");
     $("#ownerSelect").innerHTML = `<option value="">${t("unassigned")}</option>` +
       members.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
-    groupName = g.name; groupMeta = { subject: g.subject, due: g.due_date, brief_text: g.brief_text || "" };
+    groupName = g.name; groupMeta = { subject: g.subject, due: g.due_date, brief_text: g.brief_text || "", rubric_text: g.rubric_text || "" };
     const savedMe = lsGet(meKey());
     myOwner = savedMe && members.some((x) => x.id === savedMe) ? savedMe : null;
     updateMyTasksBtn();
@@ -967,6 +977,11 @@ function openReport() {
   $("#reportStatus").textContent = "";
   renderReportParts();
   $("#reportSmooth").checked = false;
+  $("#rubricStatus").textContent = ""; $("#rubricResult").innerHTML = "";
+  $("#rubricText").value = groupMeta.rubric_text || "";
+  $("#rubricDrop").classList.remove("has");
+  $("#rubricDropTitle").textContent = t("rubricDropTitle");
+  $("#rubricDropSub").textContent = t("rubricDropSub");
   $("#reportDialog").showModal();
 }
 function renderReportParts() {
@@ -1044,6 +1059,59 @@ async function buildReport() {
     toast(t("reportDone"));
   } catch (err) { $("#reportStatus").textContent = err.message || t("reportSmoothFail"); }
   finally { $("#reportGo").disabled = false; }
+}
+
+// ---------- AI rubric check for the final report ----------
+async function onRubricFilePicked(file) {
+  if (!file) return;
+  $("#rubricDropTitle").textContent = t("readingFile") + " " + file.name + "…";
+  try {
+    const text = (await readFile(file)).replace(/\s+\n/g, "\n").trim();
+    if (text.length < 40) throw new Error(t("aiNoText"));
+    $("#rubricDrop").classList.add("has");
+    $("#rubricDropTitle").textContent = file.name;
+    $("#rubricDropSub").textContent = `${text.split(/\s+/).length} ${t("aiWords")}`;
+    $("#rubricText").value = text;
+  } catch (err) {
+    $("#rubricDrop").classList.remove("has");
+    $("#rubricDropTitle").textContent = t("rubricDropTitle");
+    $("#rubricDropSub").textContent = err.message;
+  }
+}
+function reportTextForRubric() {
+  const chosen = reportParts.filter((p) => p.include);
+  return chosen.map((p) => `${p.title}\n${p.text}`).join("\n\n");
+}
+async function runRubricCheck() {
+  const rubric = ($("#rubricText").value || "").trim();
+  const report = reportTextForRubric();
+  if (!rubric) { $("#rubricStatus").textContent = t("rubricNeed"); return; }
+  if (!report) { $("#rubricStatus").textContent = t("rubricNeedReport"); return; }
+  $("#rubricGo").disabled = true;
+  $("#rubricStatus").textContent = t("rubricMarking");
+  $("#rubricResult").innerHTML = "";
+  try {
+    const r = await fetch("/api/breakdown", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "rubric", board: { name: groupName, subject: groupMeta.subject || "" }, rubric: rubric.slice(0, 12000), report: report.slice(0, 30000), lang }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || t("aiError"));
+    $("#rubricStatus").textContent = "";
+    renderRubricResult(j);
+    // Remember the rubric on the group for next time
+    try { await updateDoc(doc(fdb, "groups", groupId), { rubric_text: rubric.slice(0, 12000) }); } catch {}
+    toast(t("rubricDone"));
+  } catch (err) { $("#rubricStatus").textContent = err.message; }
+  finally { $("#rubricGo").disabled = false; }
+}
+function renderRubricResult(j) {
+  const row = (c) => `<div class="ruRow">
+      <div class="ruHead"><b>${esc(c.mark)}</b><span>${esc(c.name)}</span></div>
+      ${c.evidence ? `<blockquote class="ruEv">${esc(c.evidence)}</blockquote>` : ""}
+      ${c.advice ? `<p class="ruAdvice">${esc(c.advice)}</p>` : ""}
+    </div>`;
+  $("#rubricResult").innerHTML = (j.criteria || []).map(row).join("") + (j.total ? `<div class="ruTotal">${esc(j.total)}</div>` : "");
 }
 // ---------- Recent activity feed ----------
 // verbs: created, moved, done, reopened, assigned, checked, deleted
@@ -1669,6 +1737,12 @@ if (groupId) {
   });
   $("#reportBtn").onclick = openReport;
   $("#reportGo").onclick = buildReport;
+  $("#rubricGo").onclick = runRubricCheck;
+  $("#rubricFile").addEventListener("change", (e) => onRubricFilePicked(e.target.files[0]));
+  ["dragover", "dragleave", "drop"].forEach((ev) => $("#rubricDrop").addEventListener(ev, (e) => {
+    e.preventDefault(); $("#rubricDrop").classList.toggle("over", ev === "dragover");
+    if (ev === "drop") onRubricFilePicked(e.dataTransfer.files[0]);
+  }));
   $("#checkFile").addEventListener("change", (e) => onCheckFilePicked(e.target.files[0]));
   ["dragover", "dragleave", "drop"].forEach((ev) => $("#checkDrop").addEventListener(ev, (e) => {
     e.preventDefault(); $("#checkDrop").classList.toggle("over", ev === "dragover");

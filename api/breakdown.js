@@ -186,6 +186,42 @@ Return ONLY JSON: {"steps":["...","..."]}`;
   }
 }
 
+// mode:"rubric" — estimate marks per rubric criterion for the COMBINED report,
+// with short evidence quotes and what to add for full marks.
+async function rubricCheck(req, res, board, rubricText, reportText, lang) {
+  const prompt = `You are a strict but fair university marker using an official rubric.
+Language for your output: ${lang === "bm" ? "Bahasa Melayu" : "English"}.
+Assignment: "${board.name}"${board.subject ? `, subject ${board.subject}` : ""}.
+Marking rubric (criteria, weightings, grade descriptors):
+${rubricText.slice(0, 8000)}
+The combined student report text:
+${reportText.slice(0, 20000)}
+For EACH criterion in the rubric:
+1. Estimate the mark (as "5/10" style: earned/total — use the rubric's own weighting; if the rubric gives no numbers, use "low"/"medium"/"high").
+2. "evidence": ONE short quote (max 25 words) from the report that supports the mark, or "" if none found.
+3. "advice": ONE concrete sentence on what to add or fix to reach full marks.
+Be honest — no marks for content not present in the report. Add a total line if the rubric has one.
+Return ONLY JSON: {"criteria":[{"name":"criterion","mark":"5/10","evidence":"...","advice":"..."}],"total":"42/60"}`;
+
+  try {
+    const out = await askILMU([{ role: "user", content: prompt }], 0.2);
+    const json = firstJSON(out);
+    const criteria = (json.criteria || [])
+      .map((c) => ({
+        name: String(c?.name || "").slice(0, 120),
+        mark: String(c?.mark || "").slice(0, 20),
+        evidence: String(c?.evidence || "").slice(0, 200),
+        advice: String(c?.advice || "").slice(0, 300),
+      }))
+      .filter((c) => c.name);
+    if (!criteria.length) throw new Error("no criteria");
+    res.status(200).json({ criteria, total: String(json.total || "").slice(0, 20) });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "AI could not mark against that rubric. Try again or shorten the text." });
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
   const { mode } = req.body || {};
@@ -224,6 +260,12 @@ export default async function handler(req, res) {
     const { task, brief, lang = "en" } = req.body || {};
     if (!task?.title) return res.status(400).json({ error: "No task" });
     return subtasks(req, res, task, brief, lang);
+  }
+
+  if (mode === "rubric") {
+    const { board, rubric, report, lang = "en" } = req.body || {};
+    if (!rubric || !report) return res.status(400).json({ error: "No rubric or report" });
+    return rubricCheck(req, res, board || {}, rubric, report, lang);
   }
 
   const { text, members = [], today } = req.body || {};
