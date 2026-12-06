@@ -290,6 +290,20 @@
     </form>
   </dialog>
 
+  <dialog id="commentsDialog">
+    <div>
+      <h2 id="commentsTitle"></h2>
+      <div id="commentsList" class="commentsList"></div>
+      <div class="commentForm">
+        <textarea id="commentText" rows="2" data-i18n-ph="commentPh"></textarea>
+        <button id="commentSend" type="button" class="small" data-i18n="commentSend">Send</button>
+      </div>
+      <menu>
+        <button id="commentsClose" type="button" class="ghost" data-i18n="close">Close</button>
+      </menu>
+    </div>
+  </dialog>
+
   <dialog id="minutesDialog">
     <form method="dialog">
       <h2 data-i18n="minutesTitle">Minutes → tasks</h2>

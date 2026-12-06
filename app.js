@@ -170,6 +170,8 @@ const STR = {
     minutesPh: "Paste the meeting minutes or WhatsApp discussion…", minutesGo: "Read the minutes", minutesNeed: "Paste the minutes first.",
     minutesReading: "Reading the minutes and finding the decisions…", minutesNone: "No decisions found that change the board.",
     minutesApply: "Apply updates", minutesApplied: "Board updated from the minutes",
+    commentsTitle: "Comments", commentPh: "Write a comment… use @name to mention someone", commentSend: "Send",
+    noComments: "No comments yet — start the discussion here.", mentionedYou: "You were mentioned in a comment!",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
   },
   bm: {
@@ -311,6 +313,8 @@ const STR = {
     minutesPh: "Tampal minit mesyuarat atau perbincangan WhatsApp…", minutesGo: "Baca minit", minutesNeed: "Tampal minit dahulu.",
     minutesReading: "Membaca minit dan mencari keputusan…", minutesNone: "Tiada keputusan dijumpai yang mengubah papan.",
     minutesApply: "Terapkan kemas kini", minutesApplied: "Papan dikemas kini dari minit",
+    commentsTitle: "Komen", commentPh: "Tulis komen… guna @nama untuk sebut seseorang", commentSend: "Hantar",
+    noComments: "Belum ada komen — mulakan perbincangan di sini.", mentionedYou: "Anda disebut dalam satu komen!",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
   },
 };
@@ -600,6 +604,7 @@ async function loadBoard() {
     metaReady = true;
     finish(); // covers tasks-arrived-first; no-op if finish already ran
     showColTab(document.querySelector("#colTabs .tab.on")?.dataset.tab || "todo"); // mobile tabs start on the current tab
+    watchComments();
     rememberBoard(groupId, g.name, g.subject, g.due_date);
   } catch (e) {
     fail();
@@ -627,8 +632,10 @@ function render() {
       const badge = task.check_score != null ? `<span class="score ${task.check_score >= 70 ? "ok" : task.check_score >= 40 ? "mid" : "low"}" title="${esc(task.checked_at || "")}">${task.check_score}</span>` : "";
       const cl = Array.isArray(task.checklist) ? task.checklist.filter((c) => c?.done).length : 0;
       const clChip = Array.isArray(task.checklist) && task.checklist.length ? `<span class="clChip ${viewOnly ? "" : "link"} ${cl === task.checklist.length ? "ok" : ""}">${cl}/${task.checklist.length}</span>` : "";
+      const cN = taskCommentCounts[task.id] || 0;
+      const cChip = cN ? `<span class="cChip" title="${t("commentsTitle")}">💬 ${cN}</span>` : "";
       return `<article class="task ${late ? "overdue" : ""}" data-id="${task.id}" tabindex="0" aria-label="${esc(task.title)}">
-        <p>${esc(task.title)}${badge}${clChip}</p>
+        <p>${esc(task.title)}${badge}${clChip}${cChip}</p>
         <div class="tRow">
           <label class="owner">${avatar(m)}<span>${esc(m ? m.name : t("unassigned"))}</span>
             ${viewOnly ? "" : `<select class="edit" data-field="owner_id" data-id="${task.id}" aria-label="${t("changeOwner")}">
@@ -644,6 +651,7 @@ function render() {
               <label>${t("labelDue")}<input class="edit" type="date" data-field="deadline" data-id="${task.id}" value="${esc(task.deadline || "")}" /></label>
               ${st !== "done" && task.owner_id ? `<button class="ghost" data-remind="${task.id}">${t("remindWA")}</button>` : ""}
               <button class="ghost" data-remind-me="${task.id}">${t("remindMe")}</button>
+              <button class="ghost" data-comments="${task.id}">${t("commentsTitle")}${cN ? ` (${cN})` : ""}</button>
               ${st === "doing" ? `<button class="ghost" data-id="${task.id}" data-to="todo">${t("moveBack")}</button>` : ""}
               <button class="ghost" data-check="${task.id}">${t("checkMyWork")}</button>
               <button class="ghost" data-breakdown="${task.id}">${t("breakItDown")}</button>
@@ -738,8 +746,8 @@ async function addTask(e) {
 }
 
 async function onBoardClick(e) {
-  const chip = e.target.closest(".clChip");
-  if (chip) { const card = chip.closest("article.task"); if (card) { openChecklist(card.dataset.id, false); return; } }
+  const chip = e.target.closest(".clChip, .cChip");
+  if (chip) { const card = chip.closest("article.task"); if (card) { chip.classList.contains("cChip") ? openComments(card.dataset.id) : openChecklist(card.dataset.id, false); return; } }
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.to) {
     try {
@@ -761,6 +769,8 @@ async function onBoardClick(e) {
     openCheck(b.dataset.check);
   } else if (b.dataset.remindMe) {
     setTaskReminder(b.dataset.remindMe);
+  } else if (b.dataset.comments) {
+    openComments(b.dataset.comments);
   } else if (b.dataset.breakdown) {
     openChecklist(b.dataset.breakdown, true);
   } else if (b.dataset.cl) {
@@ -1115,6 +1125,54 @@ async function buildReport() {
     toast(t("reportDone"));
   } catch (err) { $("#reportStatus").textContent = err.message || t("reportSmoothFail"); }
   finally { $("#reportGo").disabled = false; }
+}
+
+// ---------- Task comments with @mentions ----------
+let commentsTaskId = null, allComments = [], taskCommentCounts = {};
+const commentMentions = (text) => (String(text || "").match(/@[\w\- .]{2,30}/gi) || []).map((s) => s.slice(1).trim().toLowerCase());
+function watchComments() {
+  onSnapshot(query(col(groupId, "comments"), orderBy("at")), (snap) => {
+    allComments = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const counts = {};
+    for (const c of allComments) if (c.task_id) counts[c.task_id] = (counts[c.task_id] || 0) + 1;
+    taskCommentCounts = counts;
+    renderComments(); // refresh the open dialog's list, if open
+    render(); // refresh the count chips on cards
+  }, () => {});
+}
+function renderComments() {
+  const wrap = $("#commentsList");
+  if (!wrap || !commentsTaskId) return;
+  const list = allComments.filter((c) => c.task_id === commentsTaskId).slice(-50);
+  wrap.innerHTML = list.length ? list.map((c) => `<div class="cRow">
+      <b class="cWho">${esc(c.who || t("someone"))}</b>
+      <span class="cWhen">${esc(relWhen(new Date(c.at)))}</span>
+      <p class="cText">${esc(c.text).replace(/@([\w\- .]{2,30})/gi, "<b>@$1</b>")}</p>
+    </div>`).join("") : `<div class="empty">${t("noComments")}</div>`;
+  wrap.scrollTop = wrap.scrollHeight;
+}
+function openComments(taskId) {
+  const task = tasks.find((x) => x.id === taskId);
+  if (!task) return;
+  commentsTaskId = taskId;
+  $("#commentsTitle").textContent = task.title;
+  $("#commentText").value = "";
+  document.querySelector("#commentsDialog .commentForm").classList.toggle("hidden", viewOnly);
+  renderComments();
+  openDialogSel("#commentsDialog");
+}
+async function sendComment() {
+  const text = $("#commentText").value.trim();
+  if (!text || !commentsTaskId) return;
+  const who = myOwner ? members.find((m) => m.id === myOwner)?.name : null;
+  const mentioned = commentMentions(text)
+    .map((n) => members.find((m) => m.name.toLowerCase().includes(n) || n.includes(m.name.toLowerCase())))
+    .filter(Boolean);
+  try {
+    await addDoc(col(groupId, "comments"), { task_id: commentsTaskId, text: text.slice(0, 500), who: who || t("someone"), at: now() });
+    $("#commentText").value = "";
+    if (myOwner && mentioned.some((m) => m.id === myOwner)) toast(t("mentionedYou"));
+  } catch (err) { toast(t("saveErr")); }
 }
 
 // ---------- Meeting minutes -> task updates ----------
@@ -2059,6 +2117,8 @@ if (groupId) {
   $("#minutesBtn").onclick = () => { openDialogSel("#minutesDialog"); $("#minutesStatus").textContent = ""; };
   $("#minutesGo").onclick = runMinutes;
   $("#minutesApply").onclick = applyMinutes;
+  $("#commentSend").onclick = sendComment;
+  $("#commentsClose").onclick = () => { commentsTaskId = null; $("#commentsDialog").close(); };
   $("#notifBtn").onclick = toggleNotifs;
   updateNotifBtn();
   // reminder poller: checks due/overdue/local reminders every 60s while the app is open
