@@ -296,6 +296,10 @@
       <label><span data-i18n="labelMembers">Group members</span> <small data-i18n="renameKeeps">renaming keeps their tasks</small><textarea name="members" rows="5" required></textarea></label>
       <p class="hint" data-i18n="editHint">Remove a name and save: their tasks become unassigned. New names join the board.</p>
       <label class="chk"><input type="checkbox" id="reviewToggle" /> <span data-i18n="reviewToggleLbl">Add a Review column (work goes Doing → Review → Done)</span></label>
+      <b class="auHead" data-i18n="auHead">Automations</b>
+      <label class="chk"><input type="checkbox" id="auNotifyDep" /> <span data-i18n="auNotifyDepLbl">When a task is done, notify whoever was waiting on it</span></label>
+      <label class="chk"><input type="checkbox" id="auFlagOverdue" /> <span data-i18n="auFlagOverdueLbl">When a task becomes overdue, flag it urgent and move it up</span></label>
+      <label class="chk"><input type="checkbox" id="auMsCelebrate" /> <span data-i18n="auMsCelebrateLbl">When every task in a milestone is done, celebrate and notify the group</span></label>
       <p id="editBoardStatus" class="hint"></p>
       <menu>
         <button value="cancel" class="ghost" data-i18n="cancel">Cancel</button>

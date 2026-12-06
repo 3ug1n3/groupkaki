@@ -206,6 +206,11 @@ const STR = {
     notifInbox: "Notifications", notifInboxTitle: "Since you last looked", notifEmpty: "You're all caught up. 🎉",
     searchPh: "Search tasks, comments, notes… (Ctrl+K)", searching: "Searching…", searchNone: "Nothing found — try another word.",
     milestonesTitle: "Milestones", msHint: "Checkpoints like “Draft done”. Link tasks to them and track each one's progress.",
+    auHead: "Automations", auNotifyDepLbl: "When a task is done, notify whoever was waiting on it",
+    auFlagOverdueLbl: "When a task becomes overdue, flag it urgent and move it up",
+    auMsCelebrateLbl: "When every task in a milestone is done, celebrate and notify the group",
+    auDepNotifT: "You can start now", auDepNotifB: "was blocked and is now unblocked",
+    auOverdueToast: "is overdue — auto-flagged urgent",
     msNamePh: "e.g. Draft done", msAdd: "Add", msNone: "No milestones yet.", msNeedName: "Give the milestone a name.",
     msDelete: "Delete milestone", msLinkLbl: "Milestone:", msNone2: "— none —", msDone: "milestone done! 🎉",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
@@ -385,6 +390,11 @@ const STR = {
     notifInbox: "Pemberitahuan", notifInboxTitle: "Sejak anda lihat terakhir", notifEmpty: "Semua sudah dibaca. 🎉",
     searchPh: "Cari tugasan, komen, nota… (Ctrl+K)", searching: "Mencari…", searchNone: "Tiada jumpa — cuba perkataan lain.",
     milestonesTitle: "Tonggak", msHint: "Titik semak seperti “Draf siap”. Pautkan tugasan dan jejak kemajuan setiap satu.",
+    auHead: "Automasi", auNotifyDepLbl: "Bila tugasan siap, maklumkan sesiapa yang menunggu ia",
+    auFlagOverdueLbl: "Bila tugasan lewat, tandakan segera dan naikkan ke atas",
+    auMsCelebrateLbl: "Bila semua tugasan dalam tonggak siap, raikan dan maklumkan kumpulan",
+    auDepNotifT: "Anda boleh mula sekarang", auDepNotifB: "dah disekat dan kini dibuka",
+    auOverdueToast: "sudah lewat — ditanda segera secara automatik",
     msNamePh: "cth. Draf siap", msAdd: "Tambah", msNone: "Belum ada tonggak.", msNeedName: "Beri tonggak ini nama.",
     msDelete: "Padam tonggak", msLinkLbl: "Tonggak:", msNone2: "— tiada —", msDone: "tonggak siap! 🎉",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
@@ -729,7 +739,7 @@ async function loadBoard() {
     $("#avatars").innerHTML = members.map(avatar).join("");
     $("#ownerSelect").innerHTML = `<option value="">${t("unassigned")}</option>` +
       members.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
-    groupName = g.name; groupMeta = { subject: g.subject, due: g.due_date, brief_text: g.brief_text || "", rubric_text: g.rubric_text || "", has_review: !!g.has_review };
+    groupName = g.name; groupMeta = { subject: g.subject, due: g.due_date, brief_text: g.brief_text || "", rubric_text: g.rubric_text || "", has_review: !!g.has_review, automations: g.automations || {} };
     document.querySelectorAll(".colReview, .tabReview").forEach((el) => el.classList.toggle("hidden", !g.has_review));
     $(".board").classList.toggle("fourCols", !!g.has_review);
     const savedMe = lsGet(meKey());
@@ -755,6 +765,8 @@ function render() {
   document.querySelectorAll(".col").forEach((col) => {
     const st = col.dataset.status;
     const list = mine.filter((x) => x.status === st);
+    // automation: urgent tasks float to the top of their column
+    list.sort((a, b) => (b.priority === "urgent" ? 1 : 0) - (a.priority === "urgent" ? 1 : 0));
     col.querySelector(".count").textContent = list.length;
     const tab = document.querySelector(`#colTabs .tab[data-tab="${st}"] .count`);
     if (tab) tab.textContent = list.length;
@@ -947,6 +959,7 @@ async function onBoardClick(e) {
       if (b.dataset.to === "done" && card) confetti(24, card);
       const task = tasks.find((x) => x.id === b.dataset.id);
       logActivity(b.dataset.to === "done" ? "done" : b.dataset.to === "doing" ? "moved" : "reopened", task?.title);
+      if (b.dataset.to === "done" && task) runDoneAutomations(task);
     } catch (err) { toast(t("moveErr")); }
   } else if (b.dataset.del) {
     if (!confirm(t("deleteTask"))) return;
@@ -1636,6 +1649,50 @@ function notesInput() {
   notesSaving = setTimeout(saveNotes, 1200); // autosave debounce
 }
 
+// ---------- Board automations ----------
+const msDoneSeen = new Set(); // milestone ids already celebrated (session)
+function runDoneAutomations(doneTask) {
+  const au = groupMeta.automations || {};
+  // 1. notify whoever was waiting on this task
+  if (au.notifyDep) {
+    const dependents = tasks.filter((x) => x.depends_on === doneTask.id && x.status !== "done");
+    for (const dep of dependents) {
+      const owner = members.find((m) => m.id === dep.owner_id);
+      if (owner) fireNotif(t("auDepNotifT"), `"${dep.title}" ${t("auDepNotifB")} ("${doneTask.title}" done)`);
+    }
+    // also unblock hint via activity
+    if (dependents.length) logActivity("assigned", dependents[0].title);
+  }
+  // 2. milestone celebration
+  if (au.msCelebrate) {
+    for (const m of milestones) {
+      if (msDoneSeen.has(m.id) || m.id !== doneTask.milestone_id) continue;
+      if (msProgress(m).pct === 100) {
+        msDoneSeen.add(m.id);
+        toast(`${m.name} ${t("msDone")}`);
+        confetti(40);
+        logActivity("created", `(milestone: ${m.name})`);
+        // notify group via WhatsApp-style notification if enabled
+        if (notifOn() && myOwner) fireNotif(t("milestonesTitle"), `${m.name} — ${t("msDone")}`);
+      }
+    }
+  }
+}
+const overdueFlagged = new Set(); // task ids already auto-flagged (session)
+function runOverdueAutomation() {
+  if (!groupMeta.automations?.flagOverdue || !boardLoaded) return;
+  for (const tk of tasks) {
+    if (tk.status === "done" || overdueFlagged.has(tk.id)) continue;
+    if (tk.deadline && daysUntil(tk.deadline) < 0 && tk.priority !== "urgent") {
+      overdueFlagged.add(tk.id);
+      updateDoc(doc(col(groupId, "tasks"), tk.id), { priority: "urgent", updated_at: serverTimestamp(), updated_by: null })
+        .then(() => toast(`"${tk.title}" ${t("auOverdueToast")}`))
+        .catch(() => {});
+    }
+  }
+}
+
+// ---------- Milestones ----------
 // ---------- Milestones ----------
 let milestones = [];
 function watchMilestones() {
@@ -2718,6 +2775,10 @@ function openEditBoard() {
   f.subject.value = groupMeta.subject || "";
   f.due_date.value = groupMeta.due || "";
   $("#reviewToggle").checked = !!groupMeta.has_review;
+  const au = groupMeta.automations || {};
+  $("#auNotifyDep").checked = !!au.notifyDep;
+  $("#auFlagOverdue").checked = !!au.flagOverdue;
+  $("#auMsCelebrate").checked = !!au.msCelebrate;
   f.members.value = members.map((m) => m.name).join("\n");
   $("#editBoardStatus").textContent = "";
   openDialogSel("#editBoardDialog");
@@ -2747,7 +2808,8 @@ async function saveBoardEdits() {
     const keptNames = new Set(Object.values(kept).map((n) => n.toLowerCase()));
     const added = names.filter((n) => !keptNames.has(n.toLowerCase()) && !removed.some((m) => m.name.toLowerCase() === n.toLowerCase()));
     const b = writeBatch(fdb);
-    b.update(doc(fdb, "groups", groupId), { name, subject: f.subject.value.trim(), due_date: f.due_date.value || null, has_review: $("#reviewToggle").checked });
+    b.update(doc(fdb, "groups", groupId), { name, subject: f.subject.value.trim(), due_date: f.due_date.value || null, has_review: $("#reviewToggle").checked,
+      automations: { notifyDep: $("#auNotifyDep").checked, flagOverdue: $("#auFlagOverdue").checked, msCelebrate: $("#auMsCelebrate").checked } });
     for (const [id, newName] of Object.entries(kept)) b.update(doc(col(groupId, "members"), id), { name: newName });
     removed.forEach((m) => b.delete(doc(col(groupId, "members"), m.id)));
     let order = members.reduce((mx, m) => Math.max(mx, m.order ?? 0), 0);
@@ -2758,6 +2820,7 @@ async function saveBoardEdits() {
     toast(t("boardSaved"));
     // apply the review-column change immediately (no live listener on the group doc)
     groupMeta.has_review = $("#reviewToggle").checked;
+    groupMeta.automations = { notifyDep: $("#auNotifyDep").checked, flagOverdue: $("#auFlagOverdue").checked, msCelebrate: $("#auMsCelebrate").checked };
     document.querySelectorAll(".colReview, .tabReview").forEach((el) => el.classList.toggle("hidden", !groupMeta.has_review));
     $(".board").classList.toggle("fourCols", groupMeta.has_review);
     if (useAI && orphans.length) await openReSplit(orphans, Object.values(kept), added);
@@ -2953,7 +3016,7 @@ if (groupId) {
   $("#notifBtn").onclick = toggleNotifs;
   updateNotifBtn();
   // reminder poller: checks due/overdue/local reminders every 60s while the app is open
-  if (!notifTimer) notifTimer = setInterval(() => { checkReminders(); }, 60000);
+  if (!notifTimer) notifTimer = setInterval(() => { checkReminders(); runOverdueAutomation(); }, 60000);
   checkReminders(true);
   $("#kakiBtn").onclick = () => toggleKaki();
   $("#kakiClose").onclick = () => toggleKaki(false);

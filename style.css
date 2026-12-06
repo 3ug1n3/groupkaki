@@ -326,6 +326,9 @@ dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:16px 
   .listTable td:nth-child(4){display:none}
 }
 
+/* ---------- Automations ---------- */
+.auHead{display:block;font:800 12px var(--display);text-transform:uppercase;letter-spacing:.06em;color:var(--ink3);margin:14px 0 6px}
+
 /* ---------- Milestones ---------- */
 .milestoneBar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
 .msChip{display:flex;align-items:center;gap:8px;background:var(--paper);border:1.5px solid var(--line);border-radius:999px;
