@@ -176,6 +176,12 @@ textarea{resize:vertical}
 
 /* ---------- Columns ---------- */
 .board{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:24px;align-items:start}
+.board.fourCols{grid-template-columns:repeat(4,1fr)}
+@media (max-width:1100px){.board.fourCols{grid-template-columns:repeat(2,1fr)}}
+.col[data-status="review"] h2::before{background:var(--warn-ink)}
+.col[data-status="review"] .task::before{background:var(--warn-ink)}
+.revChip{display:inline-flex;align-items:center;gap:4px;font:700 11px/1 var(--body);background:var(--warn-soft);color:var(--warn-ink);
+  border-radius:999px;padding:4px 8px;flex:none;white-space:nowrap}
 .alertBar{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:14px;border-radius:var(--r-md);
   padding:10px 16px;margin-bottom:16px;cursor:pointer;transition:transform .08s,box-shadow .15s}
 .alertBar:hover{transform:translateY(-1px);box-shadow:var(--shadow)}

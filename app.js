@@ -196,6 +196,9 @@ const STR = {
     myWorkNamePh: "Your name (as it appears on your boards)", myWorkGo: "Find my tasks",
     myWorkFor: "Showing tasks for", myWorkChange: "Not you?", myWorkNone: "No open tasks assigned to you. Nice — go makan. 🍜",
     grpOverdue: "Overdue", grpToday: "Due today", grpThisWeek: "This week", grpLater: "Later",
+    colReview: "Review", reviewToggleLbl: "Add a Review column (work goes Doing → Review → Done)",
+    sendReview: "Send to review", approve: "Approve ✓", sendBack: "Return", sentReview: "Sent for review",
+    reviewerLbl: "Reviewer", emptyReview: "Nothing waiting for review. Send work here from Doing.",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
   },
   bm: {
@@ -363,6 +366,9 @@ const STR = {
     myWorkNamePh: "Nama anda (seperti pada papan anda)", myWorkGo: "Cari tugasan saya",
     myWorkFor: "Menunjukkan tugasan untuk", myWorkChange: "Bukan anda?", myWorkNone: "Tiada tugasan terbuka untuk anda. Bagus — pergi makan. 🍜",
     grpOverdue: "Lewat", grpToday: "Hari ini", grpThisWeek: "Minggu ini", grpLater: "Kemudian",
+    colReview: "Semakan", reviewToggleLbl: "Tambah lajur Semakan (kerja pergi Sedang buat → Semakan → Siap)",
+    sendReview: "Hantar semak", approve: "Luluskan ✓", sendBack: "Pulangkan", sentReview: "Dihantar untuk semakan",
+    reviewerLbl: "Pemeriksa", emptyReview: "Tiada yang menunggu semakan. Hantar kerja di sini dari Sedang buat.",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
   },
 };
@@ -704,7 +710,9 @@ async function loadBoard() {
     $("#avatars").innerHTML = members.map(avatar).join("");
     $("#ownerSelect").innerHTML = `<option value="">${t("unassigned")}</option>` +
       members.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
-    groupName = g.name; groupMeta = { subject: g.subject, due: g.due_date, brief_text: g.brief_text || "", rubric_text: g.rubric_text || "" };
+    groupName = g.name; groupMeta = { subject: g.subject, due: g.due_date, brief_text: g.brief_text || "", rubric_text: g.rubric_text || "", has_review: !!g.has_review };
+    document.querySelectorAll(".colReview, .tabReview").forEach((el) => el.classList.toggle("hidden", !g.has_review));
+    $(".board").classList.toggle("fourCols", !!g.has_review);
     const savedMe = lsGet(meKey());
     myOwner = savedMe && members.some((x) => x.id === savedMe) ? savedMe : null;
     updateMyTasksBtn();
@@ -735,9 +743,15 @@ function render() {
       const late = d !== null && d < 0 && st !== "done";
       const soon = d !== null && d >= 0 && d <= 1 && st !== "done";
       const due = task.deadline ? `<span class="due ${late ? "late" : soon ? "soon" : ""}">${late ? t("overduePrefix") + " · " : ""}${fmtDate(task.deadline)}</span>` : "";
+      const hasReview = groupMeta.has_review;
       const main = viewOnly ? "" : st === "todo" ? `<button class="go" data-id="${task.id}" data-to="doing">${t("colStart")}</button>`
-        : st === "doing" ? `<button class="go ok" data-id="${task.id}" data-to="done">${t("colMarkDone")}</button>`
+        : st === "doing" ? (hasReview
+          ? `<button class="go" data-id="${task.id}" data-to="review">${t("sendReview")}</button>`
+          : `<button class="go ok" data-id="${task.id}" data-to="done">${t("colMarkDone")}</button>`)
+        : st === "review" ? `<button class="go ok" data-id="${task.id}" data-to="done">${t("approve")}</button><button class="go ghost" data-id="${task.id}" data-to="doing">${t("sendBack")}</button>`
         : `<button class="go ghost" data-id="${task.id}" data-to="doing">${t("colReopen")}</button>`;
+      const reviewer = st === "review" ? members.find((m) => m.id === task.reviewer_id) : null;
+      const reviewerChip = st === "review" ? `<span class="revChip" title="${t("reviewerLbl")}">${t("reviewerLbl")}: <b>${esc(reviewer?.name || t("unassigned"))}</b></span>` : "";
       const m = mem(task.owner_id);
       const badge = task.check_score != null ? `<span class="score ${task.check_score >= 70 ? "ok" : task.check_score >= 40 ? "mid" : "low"}" title="${esc(task.checked_at || "")}">${task.check_score}</span>` : "";
       const cl = Array.isArray(task.checklist) ? task.checklist.filter((c) => c?.done).length : 0;
@@ -759,7 +773,7 @@ function render() {
               <option value="">${t("unassigned")}</option>
               ${members.map((x) => `<option value="${x.id}" ${x.id === task.owner_id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}
             </select>`}</label>
-          ${due}
+          ${due}${reviewerChip}
         </div>
         ${viewOnly ? "" : `<div class="tActions">
           ${main}
@@ -770,6 +784,9 @@ function render() {
                 ${PRIOS.map((p) => `<option value="${p === "normal" ? "" : p}" ${(task.priority || "normal") === p ? "selected" : ""}>${t("prio_" + p)}</option>`).join("")}
               </select></label>
               <div class="tagPickWrap">${t("tagsLbl")}${TAGS.map((x) => `<label class="tgPick"><input type="checkbox" data-tagset="${x}" data-id="${task.id}" ${Array.isArray(task.tags) && task.tags.includes(x) ? "checked" : ""} /><span>${t("tag_" + x)}</span></label>`).join("")}</div>
+              ${st === "review" ? `<label>${t("reviewerLbl")}<select class="edit" data-field="reviewer_id" data-id="${task.id}">
+                ${members.map((m) => `<option value="${m.id}" ${m.id === task.reviewer_id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}
+              </select></label>` : ""}
               ${st !== "done" && task.owner_id ? `<button class="ghost" data-remind="${task.id}">${t("remindWA")}</button>` : ""}
               <button class="ghost" data-remind-me="${task.id}">${t("remindMe")}</button>
               <button class="ghost" data-comments="${task.id}">${t("commentsTitle")}${cN ? ` (${cN})` : ""}</button>
@@ -783,7 +800,7 @@ function render() {
           </details>
         </div>`}
       </article>`;
-    }).join("") || `<div class="empty">${(filters.prio || filters.tag || filters.member) && tasks.length ? t("emptyFiltered") : st === "todo" ? (tasks.length ? t("emptyTodoFiltered") : t("emptyTodo")) : st === "doing" ? t("emptyDoing") : t("emptyDone")}</div>`;
+    }).join("") || `<div class="empty">${(filters.prio || filters.tag || filters.member) && tasks.length ? t("emptyFiltered") : st === "todo" ? (tasks.length ? t("emptyTodoFiltered") : t("emptyTodo")) : st === "doing" ? t("emptyDoing") : st === "review" ? t("emptyReview") : t("emptyDone")}</div>`;
   });
 
   const doneN = mine.filter((x) => x.status === "done").length;
@@ -880,8 +897,15 @@ async function onBoardClick(e) {
     }
     try {
       const card = b.closest("article.task");
-      await updateDoc(doc(col(groupId, "tasks"), b.dataset.id), { status: b.dataset.to, updated_at: serverTimestamp(), updated_by: myOwner || null });
-      toast(b.dataset.to === "done" ? t("markedDone") : b.dataset.to === "doing" ? t("movedDoing") : t("movedTodo"));
+      const patch = { status: b.dataset.to, updated_at: serverTimestamp(), updated_by: myOwner || null };
+      if (b.dataset.to === "review") {
+        // auto-suggest a reviewer who didn't write the task
+        const others = members.filter((m) => m.id !== task?.owner_id);
+        const reviewer = others.find((m) => m.id !== myOwner) || others[0] || members[0];
+        if (reviewer) patch.reviewer_id = reviewer.id;
+      }
+      await updateDoc(doc(col(groupId, "tasks"), b.dataset.id), patch);
+      toast(b.dataset.to === "done" ? t("markedDone") : b.dataset.to === "doing" ? t("movedDoing") : b.dataset.to === "review" ? t("sentReview") : t("movedTodo"));
       if (b.dataset.to === "done" && card) confetti(24, card);
       const task = tasks.find((x) => x.id === b.dataset.id);
       logActivity(b.dataset.to === "done" ? "done" : b.dataset.to === "doing" ? "moved" : "reopened", task?.title);
@@ -1309,7 +1333,7 @@ function renderList() {
     }
   };
   rows.sort((a, b) => val(a).localeCompare(val(b)) * listSort.dir);
-  const statusLbl = { todo: t("colTodo"), doing: t("colDoing"), done: t("colDone") };
+  const statusLbl = { todo: t("colTodo"), doing: t("colDoing"), review: t("colReview"), done: t("colDone") };
   $("#listBody").innerHTML = rows.map((tk) => {
     const d = tk.deadline ? daysUntil(tk.deadline) : null;
     const late = d !== null && d < 0 && tk.status !== "done";
@@ -1638,7 +1662,7 @@ async function runMinutes() {
   finally { $("#minutesGo").disabled = false; }
 }
 function renderMinutesPreview() {
-  const statusLbl = { todo: t("colTodo"), doing: t("colDoing"), done: t("colDone") };
+  const statusLbl = { todo: t("colTodo"), doing: t("colDoing"), review: t("colReview"), done: t("colDone") };
   const row = (i, group, label) => `<label class="clRow"><input type="checkbox" data-min="${group}:${i}" ${minutesPlan[group][i].keep ? "checked" : ""} /><span>${label}</span></label>`;
   let html = "";
   minutesPlan.create.forEach((x, i) => html += row(i, "create", `+ ${esc(x.title)}${x.owner_id ? ` — ${esc(x.owner)}` : ""}`));
@@ -2363,6 +2387,7 @@ function openEditBoard() {
   f.name.value = groupName;
   f.subject.value = groupMeta.subject || "";
   f.due_date.value = groupMeta.due || "";
+  $("#reviewToggle").checked = !!groupMeta.has_review;
   f.members.value = members.map((m) => m.name).join("\n");
   $("#editBoardStatus").textContent = "";
   openDialogSel("#editBoardDialog");
@@ -2392,7 +2417,7 @@ async function saveBoardEdits() {
     const keptNames = new Set(Object.values(kept).map((n) => n.toLowerCase()));
     const added = names.filter((n) => !keptNames.has(n.toLowerCase()) && !removed.some((m) => m.name.toLowerCase() === n.toLowerCase()));
     const b = writeBatch(fdb);
-    b.update(doc(fdb, "groups", groupId), { name, subject: f.subject.value.trim(), due_date: f.due_date.value || null });
+    b.update(doc(fdb, "groups", groupId), { name, subject: f.subject.value.trim(), due_date: f.due_date.value || null, has_review: $("#reviewToggle").checked });
     for (const [id, newName] of Object.entries(kept)) b.update(doc(col(groupId, "members"), id), { name: newName });
     removed.forEach((m) => b.delete(doc(col(groupId, "members"), m.id)));
     let order = members.reduce((mx, m) => Math.max(mx, m.order ?? 0), 0);

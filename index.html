@@ -185,10 +185,12 @@
       <div id="colTabs" class="colTabs" role="tablist" aria-label="Task columns">
         <button class="tab on" data-tab="todo" role="tab" aria-selected="true"><span data-i18n="colTodo">To do</span> <span class="count"></span></button>
         <button class="tab" data-tab="doing" role="tab" aria-selected="false"><span data-i18n="colDoing">Doing</span> <span class="count"></span></button>
+        <button class="tab tabReview hidden" data-tab="review" role="tab" aria-selected="false"><span data-i18n="colReview">Review</span> <span class="count"></span></button>
         <button class="tab" data-tab="done" role="tab" aria-selected="false"><span data-i18n="colDone">Done</span> <span class="count"></span></button>
       </div>
       <div class="col" data-status="todo"><h2><span data-i18n="colTodo">To do</span> <span class="count"></span></h2><div class="list"></div></div>
       <div class="col" data-status="doing"><h2><span data-i18n="colDoing">Doing</span> <span class="count"></span></h2><div class="list"></div></div>
+      <div class="col colReview hidden" data-status="review"><h2><span data-i18n="colReview">Review</span> <span class="count"></span></h2><div class="list"></div></div>
       <div class="col" data-status="done"><h2><span data-i18n="colDone">Done</span> <span class="count"></span></h2><div class="list"></div></div>
     </section>
 
@@ -280,6 +282,7 @@
       </div>
       <label><span data-i18n="labelMembers">Group members</span> <small data-i18n="renameKeeps">renaming keeps their tasks</small><textarea name="members" rows="5" required></textarea></label>
       <p class="hint" data-i18n="editHint">Remove a name and save: their tasks become unassigned. New names join the board.</p>
+      <label class="chk"><input type="checkbox" id="reviewToggle" /> <span data-i18n="reviewToggleLbl">Add a Review column (work goes Doing → Review → Done)</span></label>
       <p id="editBoardStatus" class="hint"></p>
       <menu>
         <button value="cancel" class="ghost" data-i18n="cancel">Cancel</button>
