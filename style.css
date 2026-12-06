@@ -43,6 +43,12 @@ html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
 body{margin:0;font:16px/1.5 var(--body);color:var(--ink);background:var(--page)}
 .hidden{display:none!important}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px;border-radius:6px}
+article.task:focus-visible{outline-offset:-2px;box-shadow:0 0 0 2px var(--blue)}
+.more summary:focus-visible,.tab:focus-visible,.userMenu>summary:focus-visible{outline-offset:1px}
+dialog:focus-visible{outline:none}
+.skipLink{position:fixed;left:12px;top:-48px;z-index:100;background:var(--ink);color:var(--on-ink);font-weight:700;
+  padding:10px 16px;border-radius:var(--r-sm);text-decoration:none;transition:top .15s}
+.skipLink:focus{top:12px}
 h1,h2{font-family:var(--display);letter-spacing:-.02em}
 
 /* ---------- Header ---------- */

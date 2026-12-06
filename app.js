@@ -155,6 +155,7 @@ const STR = {
     notifRemindT: "Reminder", notifRemindB: "Your saved reminder",
     remindMe: "Remind me", remindWhen: "When? (date and time, e.g. 2026-12-10 14:30)", remindBadTime: "Pick a time in the future.",
     remindSet: "OK — I'll remind you then.",
+    moveUp: "Move up", moveDown: "Move down", taskCardHint: "Task card", skipToBoard: "Skip to board",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
   },
   bm: {
@@ -281,6 +282,7 @@ const STR = {
     notifRemindT: "Peringatan", notifRemindB: "Peringatan yang anda simpan",
     remindMe: "Ingatkan saya", remindWhen: "Bila? (tarikh dan masa, cth. 2026-12-10 14:30)", remindBadTime: "Pilih masa pada masa hadapan.",
     remindSet: "OK — saya akan ingatkan anda ketika itu.",
+    moveUp: "Naikkan", moveDown: "Turunkan", taskCardHint: "Kad tugasan", skipToBoard: "Langkau ke papan",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
   },
 };
@@ -597,7 +599,7 @@ function render() {
       const badge = task.check_score != null ? `<span class="score ${task.check_score >= 70 ? "ok" : task.check_score >= 40 ? "mid" : "low"}" title="${esc(task.checked_at || "")}">${task.check_score}</span>` : "";
       const cl = Array.isArray(task.checklist) ? task.checklist.filter((c) => c?.done).length : 0;
       const clChip = Array.isArray(task.checklist) && task.checklist.length ? `<span class="clChip ${viewOnly ? "" : "link"} ${cl === task.checklist.length ? "ok" : ""}">${cl}/${task.checklist.length}</span>` : "";
-      return `<article class="task ${late ? "overdue" : ""}" data-id="${task.id}">
+      return `<article class="task ${late ? "overdue" : ""}" data-id="${task.id}" tabindex="0" aria-label="${esc(task.title)}">
         <p>${esc(task.title)}${badge}${clChip}</p>
         <div class="tRow">
           <label class="owner">${avatar(m)}<span>${esc(m ? m.name : t("unassigned"))}</span>
@@ -857,7 +859,7 @@ function openCheck(taskId) {
   $("#checkDropSub").textContent = t("checkDropSub");
   $("#checkPasteWrap").hidden = !!groupMeta.brief_text;
   $("#checkGo").disabled = false;
-  $("#checkDialog").showModal();
+  openDialogSel("#checkDialog");
 }
 async function onCheckFilePicked(file) {
   if (!file) return;
@@ -948,7 +950,7 @@ function openHealth() {
       <div class="hMeta">${t("lastActive")}: ${r.lastActive ? relWhen(r.lastActive) : t("never")}${r.flagged && r.inactiveDays !== null && r.inactiveDays >= INACTIVE_DAYS ? ` · ${t("inactive")} ${r.inactiveDays}+ ${t("days")}` : ""}</div>
       ${r.flagged ? `<button class="ghost small" data-nudge="${r.m.id}">${t("nudgeBtn")}</button>` : ""}
     </div>`).join("");
-  $("#healthDialog").showModal();
+  openDialogSel("#healthDialog");
 }
 let nudgeMember = null, nudgeFirmer = false;
 async function openNudge(memberId, firmer) {
@@ -959,7 +961,7 @@ async function openNudge(memberId, firmer) {
   $("#nudgeTitle").textContent = `${t("nudgeTitle")} — ${nudgeMember.name}`;
   $("#nudgeText").value = "";
   $("#nudgeStatus").textContent = t("nudgeWriting");
-  $("#nudgeDialog").showModal();
+  openDialogSel("#nudgeDialog");
   try {
     const res = await fetch("/api/breakdown", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -1007,15 +1009,15 @@ function openReport() {
   $("#rubricDrop").classList.remove("has");
   $("#rubricDropTitle").textContent = t("rubricDropTitle");
   $("#rubricDropSub").textContent = t("rubricDropSub");
-  $("#reportDialog").showModal();
+  openDialogSel("#reportDialog");
 }
 function renderReportParts() {
   $("#reportParts").innerHTML = reportParts.map((p, i) => `<div class="rpRow">
       <label class="chk"><input type="checkbox" data-rp-keep="${i}" ${p.include ? "checked" : ""} /><span></span></label>
       <span class="rpTitle">${esc(p.title)}</span>
       <span class="rpMeta">${esc(p.owner || t("unassigned"))}${p.name ? ` · ${esc(p.name)}` : ""}</span>
-      <button class="ghost small" data-rp-up="${i}" ${i === 0 ? "disabled" : ""} aria-label="Move up">↑</button>
-      <button class="ghost small" data-rp-down="${i}" ${i === reportParts.length - 1 ? "disabled" : ""} aria-label="Move down">↓</button>
+      <button class="ghost small" data-rp-up="${i}" ${i === 0 ? "disabled" : ""} aria-label="${t("moveUp")}">↑</button>
+      <button class="ghost small" data-rp-down="${i}" ${i === reportParts.length - 1 ? "disabled" : ""} aria-label="${t("moveDown")}">↓</button>
     </div>`).join("");
 }
 $("#reportParts").addEventListener("click", (e) => {
@@ -1173,7 +1175,7 @@ async function openChecklist(taskId, regen) {
   $("#checklistStatus").textContent = "";
   if (!task.checklist?.length || regen) {
     $("#checklistBody").innerHTML = `<div class="empty">${t("checklistAsking")}</div>`;
-    $("#checklistDialog").showModal();
+    openDialogSel("#checklistDialog");
     $("#checklistRedo").disabled = true;
     try {
       const r = await fetch("/api/breakdown", {
@@ -1190,7 +1192,7 @@ async function openChecklist(taskId, regen) {
       $("#checklistStatus").textContent = err.message;
       return;
     } finally { $("#checklistRedo").disabled = false; }
-  } else $("#checklistDialog").showModal();
+  } else openDialogSel("#checklistDialog");
   renderChecklist(task.checklist);
 }
 async function toggleChecklistItem(i, checked) {
@@ -1271,7 +1273,7 @@ async function openMeet() {
     if (meetAll[myOwner]) meetMine = { ...meetAll[myOwner] };
   } catch { meetAll = {}; }
   renderMeetGrid(); renderMeetBest();
-  $("#meetDialog").showModal();
+  openDialogSel("#meetDialog");
 }
 async function saveMeet() {
   if (!myOwner) { toast(t("meetPickName")); return; }
@@ -1346,6 +1348,35 @@ function exportIcs() {
   URL.revokeObjectURL(a.href);
   toast(`${t("icsDone")}${evs.length}`);
 }
+// ---------- Accessibility: focus management & keyboard nav ----------
+// Remember the element that opened a dialog; restore focus when it closes.
+let lastFocus = null;
+function openDialogSel(sel) {
+  const dlg = $(sel);
+  if (!dlg) return;
+  lastFocus = document.activeElement;
+  dlg.showModal();
+  dlg.addEventListener("close", () => { if (lastFocus?.isConnected) { try { lastFocus.focus(); } catch {} } }, { once: true });
+}
+// Task cards: Enter opens the ••• menu (the only keyboard-reachable per-card action cluster),
+// arrow keys move between cards.
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input,textarea,select,[contenteditable]")) return;
+  const card = e.target.closest?.("article.task");
+  if (card) {
+    if (e.key === "Enter" || e.key === " ") {
+      const menu = card.querySelector("details.more");
+      if (menu) { e.preventDefault(); menu.open = true; menu.querySelector("button")?.focus(); }
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const all = [...document.querySelectorAll("article.task")];
+      const i = all.indexOf(card);
+      const next = all[i + (e.key === "ArrowDown" ? 1 : -1)];
+      next?.focus();
+    }
+  }
+});
+
 // ---------- Mobile column tabs ----------
 function showColTab(st) {
   document.querySelectorAll("#colTabs .tab").forEach((tb) => {
@@ -1451,7 +1482,7 @@ function showSlide(i) {
   document.querySelectorAll(".gPips i").forEach((p, n) => p.classList.toggle("on", n === gIdx));
   $("#gNext").textContent = gIdx === slides.length - 1 ? t("gotIt") : t("next");
 }
-function openGuide() { showSlide(0); $("#guide").showModal(); }
+function openGuide() { showSlide(0); openDialogSel("#guide"); }
 function closeGuide() { $("#guide").close(); lsSet("gk_guide_seen", "1"); }
 $("#guideBtn").onclick = openGuide;
 // user menu: close after any button click, and on outside clicks (site-wide)
@@ -1505,6 +1536,11 @@ function pickMe() {
     <div class="pickList">${members.map((m) => `<button value="${m.id}" class="small ghost" ${m.id === myOwner ? "autofocus" : ""}>${esc(m.name)}</button>`).join("")}</div>
     <menu><button value="cancel" class="ghost small">${t("cancel")}</button></menu>
   </form>`;
+  lastFocus = document.activeElement;
+  if (!pickDialog._focusHook) {
+    pickDialog._focusHook = true;
+    pickDialog.addEventListener("close", () => { if (lastFocus?.isConnected) { try { lastFocus.focus(); } catch {} } });
+  }
   pickDialog.showModal();
 }
 function toggleMyTasks() { myOwner ? applyMyOwner(null) : pickMe(); }
@@ -1530,7 +1566,7 @@ const taskWho = (x) => `"${x.title}" (${remindee(x)})`;
 const remindee = (x) => members.find((m) => m.id === x.owner_id)?.name || (lang === "bm" ? "sesiapa" : "anyone");
 function openDigest() {
   $("#digestBody").textContent = buildDigest();
-  $("#digestDialog").showModal();
+  openDialogSel("#digestDialog");
 }
 async function copyDigest() {
   const text = buildDigest();
@@ -1569,7 +1605,12 @@ function toggleKaki(open) {
   $("#kakiBtn").classList.toggle("off", show);
   if (show && !kakiHistory.length) kakiBubble(t("kakiHello"), "kaki");
   if (show) $("#kakiForm").q.focus();
+  else $("#kakiBtn").focus();
 }
+// Esc closes the chat panel (it's a panel, not a dialog, so wire it manually)
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("#kakiChat").classList.contains("hidden") && !document.querySelector("dialog[open]")) toggleKaki(false);
+});
 async function askKaki(q) {
   kakiBubble(q, "me");
   kakiHistory.push({ role: "user", content: q });
@@ -1617,7 +1658,7 @@ function openContrib() {
       <div class="csHead">${avatar(m)}<b>${esc(m.name)}</b><span class="bc">${done.length}/${mine.length} · ${pct}%</span></div>
       ${done.length ? `<ul>${done.map((x) => `<li>${esc(x.title)}</li>`).join("")}</ul>` : `<p class="csNone">${t("noFinished")}</p>`}
     </div>`).join("") || `<div class="empty">${t("noMembers")}</div>`;
-  $("#contribDialog").showModal();
+  openDialogSel("#contribDialog");
 }
 async function copyContrib() {
   const text = contribText(contribRows());
@@ -1634,7 +1675,7 @@ function openEditBoard() {
   f.due_date.value = groupMeta.due || "";
   f.members.value = members.map((m) => m.name).join("\n");
   $("#editBoardStatus").textContent = "";
-  $("#editBoardDialog").showModal();
+  openDialogSel("#editBoardDialog");
 }
 
 async function saveBoardEdits() {
@@ -1672,7 +1713,7 @@ async function saveBoardEdits() {
     toast(t("boardSaved"));
     if (useAI && orphans.length) await openReSplit(orphans, Object.values(kept), added);
     else location.reload(); // refresh members, avatars and owner lists from Firestore
-  } catch (err) { $("#editBoardStatus").textContent = t("boardSaveErr") + err.message; $("#editBoardDialog").showModal(); }
+  } catch (err) { $("#editBoardStatus").textContent = t("boardSaveErr") + err.message; openDialogSel("#editBoardDialog"); }
   finally { $("#editBoardSave").disabled = false; }
 }
 
@@ -1683,7 +1724,7 @@ async function openReSplit(orphans, keptMembers, addedNames) {
   $("#reSplitStatus").textContent = t("reSplitAsking");
   $("#reSplitSave").classList.add("hidden");
   $("#reSplitPreview").innerHTML = "";
-  $("#reSplitDialog").showModal();
+  openDialogSel("#reSplitDialog");
   // The board edits are already committed, so pull the fresh member list (renames + adds included)
   const fresh = await getDocs(query(col(groupId, "members"), orderBy("order"))).catch(() => null);
   reSplitMembers = fresh ? fresh.docs.map((d) => ({ id: d.id, ...d.data() })) : [...keptMembers, ...addedNames.map((n) => ({ id: null, name: n, order: 0 }))];
@@ -1846,7 +1887,7 @@ if (groupId) {
   if (!lsGet("gk_guide_seen")) setTimeout(openGuide, 600);
   // close any open ••• menu when tapping elsewhere
   document.addEventListener("click", (e) => document.querySelectorAll("details.more[open], details.moreMenu[open]").forEach((d) => { if (!d.contains(e.target)) d.open = false; }));
-  $("#aiBtn").onclick = () => $("#aiDialog").showModal();
+  $("#aiBtn").onclick = () => openDialogSel("#aiDialog");
   $("#aiGo").onclick = aiGenerate;
   $("#aiAdd").onclick = aiAdd;
   $("#aiFile").addEventListener("change", (e) => onFilePicked(e.target.files[0]));
