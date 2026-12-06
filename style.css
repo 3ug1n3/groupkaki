@@ -125,6 +125,22 @@ textarea{resize:vertical}
 .miniCard.late{border-left-color:var(--margin);background:var(--late-bg)}
 .miniNudge{margin:12px 0 0 auto;width:fit-content;max-width:85%;background:#DCF8C6;border-radius:12px 12px 2px 12px;padding:8px 12px;font-size:13px;color:#1B2A4A;box-shadow:0 2px 0 #00000014}
 
+/* hero preview: looping story — task completes, bar fills, nudge pops */
+.animFill{width:46%;animation:heroFill 8s ease-in-out infinite}
+@keyframes heroFill{0%,35%{width:46%}65%,92%{width:78%}100%{width:46%}}
+.animDone span{animation:heroStrike 8s ease infinite}
+@keyframes heroStrike{0%,35%{text-decoration-color:transparent}45%,92%{text-decoration:line-through;text-decoration-color:var(--done);text-decoration-thickness:2px;color:var(--ink3)}100%{text-decoration-color:transparent}}
+.animDone{animation:heroDoneCard 8s ease infinite}
+@keyframes heroDoneCard{0%,38%{border-left-color:var(--blue)}48%,92%{border-left-color:var(--done)}100%{border-left-color:var(--blue)}}
+.animNudge{animation:heroNudge 8s ease infinite;opacity:0}
+@keyframes heroNudge{0%,55%{opacity:0;transform:translateY(6px) scale(.95)}63%,88%{opacity:1;transform:none}100%{opacity:0;transform:translateY(6px) scale(.95)}}
+@media (prefers-reduced-motion:reduce){
+  .animFill{animation:none;width:78%}
+  .animDone span,.animDone{animation:none}
+  .animDone span{text-decoration:line-through;text-decoration-color:var(--done)}
+  .animNudge{animation:none;opacity:1}
+}
+
 .homeGrid{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
 
 /* ---------- Avatars ---------- */
@@ -793,13 +809,13 @@ body.viewOnly .clChip{cursor:default}
 [data-theme="dark"] .ckScore b.ok{background:var(--ok-soft);color:var(--ok-ink)}
 [data-theme="dark"] .ckScore b.mid{background:var(--warn-soft);color:var(--warn-ink)}
 [data-theme="dark"] .ckScore b.low{background:var(--danger-soft);color:var(--danger-ink)}
-/* hero art: white bars/pills stay white, so force readable dark text on them */
+/* hero art: themed paper cards, theme-aware text (no dark-on-dark) */
 [data-theme="dark"] .gFlow em,[data-theme="dark"] .gDots{color:#1B2A4A}
-[data-theme="dark"] .miniCard span{color:#1B2A4A}
-[data-theme="dark"] .miniCard.done span{color:#7C8AA5}
+[data-theme="dark"] .miniCard span{color:var(--ink)}
+[data-theme="dark"] .miniCard.done span{color:var(--ink3)}
 [data-theme="dark"] .sheetHead b{color:#E9EEF8}
 [data-theme="dark"] .bigNum small{color:#B7C2D8}
-[data-theme="dark"] .miniNudge{color:#1B2A4A}
+[data-theme="dark"] .miniNudge{color:#1B2A4A} /* light WhatsApp bubble keeps dark text in both themes */
 [data-theme="dark"] .setup li button{color:#1B2A4A}
 /* the setup dark card's translucent whites read fine on dark ink in both directions */
 [data-theme="dark"] .countdown b{background:linear-gradient(transparent 52%,#4A3F0A 52% 92%,transparent 92%)}
