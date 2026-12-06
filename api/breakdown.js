@@ -222,6 +222,38 @@ Return ONLY JSON: {"criteria":[{"name":"criterion","mark":"5/10","evidence":"...
   }
 }
 
+// mode:"minutes" — read meeting minutes / a WhatsApp discussion and propose board updates.
+async function minutes(req, res, board, text, tasks, members, lang) {
+  const prompt = `You read a Malaysian student group's meeting notes or WhatsApp discussion and turn the decisions into board updates.
+Language of output: ${lang === "bm" ? "Bahasa Melayu" : "English"} (task titles keep their original language).
+Board: "${board.name}". Members: ${members.join(", ") || "unknown"}.
+Current tasks (id | title | owner | status | deadline):
+${tasks.map((tk) => `- ${tk.id} | ${tk.title} | ${tk.owner || "unassigned"} | ${tk.status} | ${tk.deadline || "none"}`).join("\n")}
+Discussion / minutes:
+${text.slice(0, 16000)}
+Extract ONLY decisions actually made in the discussion:
+1. "create": new tasks agreed (title, owner name if mentioned, deadline YYYY-MM-DD if mentioned).
+2. "move": status changes for EXISTING tasks (use the exact task id, new status todo|doing|done).
+3. "reassign": owner changes for EXISTING tasks (exact task id, exact member name).
+If nothing actionable was decided, return empty arrays. Never invent ids or names.
+Return ONLY JSON: {"create":[{"title":"...","owner":"...","deadline":"YYYY-MM-DD"}],"move":[{"task_id":"...","status":"done"}],"reassign":[{"task_id":"...","owner":"..."}]}`;
+
+  try {
+    const out = await askILMU([{ role: "user", content: prompt }], 0.2);
+    const json = firstJSON(out);
+    const valid = (a) => Array.isArray(a) ? a : [];
+    const statuses = ["todo", "doing", "done"];
+    res.status(200).json({
+      create: valid(json.create).filter((x) => x?.title).map((x) => ({ title: String(x.title).slice(0, 200), owner: String(x.owner || "").slice(0, 80), deadline: /^\d{4}-\d{2}-\d{2}$/.test(String(x.deadline)) ? x.deadline : null })).slice(0, 15),
+      move: valid(json.move).filter((x) => x.task_id && statuses.includes(x.status)).map((x) => ({ task_id: String(x.task_id), status: x.status })).slice(0, 20),
+      reassign: valid(json.reassign).filter((x) => x.task_id && x.owner).map((x) => ({ task_id: String(x.task_id), owner: String(x.owner).slice(0, 80) })).slice(0, 20),
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "AI could not read those minutes. Try again or shorten the text." });
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
   const { mode } = req.body || {};
@@ -266,6 +298,12 @@ export default async function handler(req, res) {
     const { board, rubric, report, lang = "en" } = req.body || {};
     if (!rubric || !report) return res.status(400).json({ error: "No rubric or report" });
     return rubricCheck(req, res, board || {}, rubric, report, lang);
+  }
+
+  if (mode === "minutes") {
+    const { board, text, tasks = [], members = [], lang = "en" } = req.body || {};
+    if (!text) return res.status(400).json({ error: "No text" });
+    return minutes(req, res, board || {}, text, tasks, members, lang);
   }
 
   const { text, members = [], today } = req.body || {};

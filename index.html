@@ -136,6 +136,7 @@
             <button id="viewShareBtn" class="ghost" data-i18n="viewShare">Share view-only link</button>
             <button id="icsBtn" class="ghost" data-i18n="icsExport">Add deadlines to calendar</button>
             <small data-i18n="grpTeam">Team</small>
+            <button id="minutesBtn" class="ghost" data-i18n="minutesTitle">Minutes → tasks</button>
             <button id="digestBtn" class="ghost" data-i18n="dailyUpdate">Daily update</button>
             <button id="meetBtn" class="ghost" data-i18n="planMeeting">Plan a meeting</button>
             <button id="healthBtn2" class="ghost" data-i18n="teamHealth">Team health</button>
@@ -285,6 +286,21 @@
       <menu>
         <button value="cancel" class="ghost" data-i18n="close">Close</button>
         <button id="reportGo" type="button" data-i18n="reportDownload">Download .docx</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <dialog id="minutesDialog">
+    <form method="dialog">
+      <h2 data-i18n="minutesTitle">Minutes → tasks</h2>
+      <p class="hint" data-i18n="minutesHint">Paste what your group agreed in the meeting or WhatsApp. Kaki turns the decisions into board updates you can check before applying.</p>
+      <textarea id="minutesText" rows="7" data-i18n-ph="minutesPh"></textarea>
+      <p id="minutesStatus" class="hint"></p>
+      <div id="minutesPreview"></div>
+      <menu>
+        <button value="cancel" class="ghost" data-i18n="close">Close</button>
+        <button id="minutesGo" type="button" data-i18n="minutesGo">Read the minutes</button>
+        <button id="minutesApply" type="button" class="hidden" data-i18n="minutesApply">Apply updates</button>
       </menu>
     </form>
   </dialog>

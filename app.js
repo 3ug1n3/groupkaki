@@ -166,6 +166,10 @@ const STR = {
     stuckSend: "Send anonymously", stuckNeedTask: "Pick the task you're stuck on.",
     stuckSent: "Sent — the group has been flagged anonymously.", stuckBanner: "Someone is stuck and could use a hand",
     stuckHelp: "Offer help on WhatsApp", stuckResolveT: "Mark as helped",
+    minutesTitle: "Minutes → tasks", minutesHint: "Paste what your group agreed in the meeting or WhatsApp. Kaki turns the decisions into board updates you can check before applying.",
+    minutesPh: "Paste the meeting minutes or WhatsApp discussion…", minutesGo: "Read the minutes", minutesNeed: "Paste the minutes first.",
+    minutesReading: "Reading the minutes and finding the decisions…", minutesNone: "No decisions found that change the board.",
+    minutesApply: "Apply updates", minutesApplied: "Board updated from the minutes",
     more: "More ▾", grpShare: "Share", grpTeam: "Team", grpFinish: "Finish",
   },
   bm: {
@@ -303,6 +307,10 @@ const STR = {
     stuckSend: "Hantar tanpa nama", stuckNeedTask: "Pilih tugasan yang anda terkandas.",
     stuckSent: "Dihantar — kumpulan telah ditanda secara tanpa nama.", stuckBanner: "Ada seseorang terkandas dan perlukan bantuan",
     stuckHelp: "Tawarkan bantuan di WhatsApp", stuckResolveT: "Tanda sebagai telah dibantu",
+    minutesTitle: "Minit → tugasan", minutesHint: "Tampal apa yang kumpulan anda sepakati dalam mesyuarat atau WhatsApp. Kaki tukarkan keputusan kepada kemas kini papan yang boleh anda semak dahulu.",
+    minutesPh: "Tampal minit mesyuarat atau perbincangan WhatsApp…", minutesGo: "Baca minit", minutesNeed: "Tampal minit dahulu.",
+    minutesReading: "Membaca minit dan mencari keputusan…", minutesNone: "Tiada keputusan dijumpai yang mengubah papan.",
+    minutesApply: "Terapkan kemas kini", minutesApplied: "Papan dikemas kini dari minit",
     more: "Lagi ▾", grpShare: "Kongsi", grpTeam: "Pasukan", grpFinish: "Siapkan",
   },
 };
@@ -1107,6 +1115,71 @@ async function buildReport() {
     toast(t("reportDone"));
   } catch (err) { $("#reportStatus").textContent = err.message || t("reportSmoothFail"); }
   finally { $("#reportGo").disabled = false; }
+}
+
+// ---------- Meeting minutes -> task updates ----------
+let minutesPlan = null; // {create:[], move:[], reassign:[]} with per-item "keep" flags
+async function runMinutes() {
+  const text = $("#minutesText").value.trim();
+  if (!text) { $("#minutesStatus").textContent = t("minutesNeed"); return; }
+  $("#minutesGo").disabled = true;
+  $("#minutesStatus").textContent = t("minutesReading");
+  $("#minutesPreview").innerHTML = "";
+  $("#minutesApply").classList.add("hidden");
+  try {
+    const r = await fetch("/api/breakdown", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "minutes", board: { name: groupName }, text: text.slice(0, 16000), lang,
+        members: members.map((m) => m.name),
+        tasks: tasks.map((x) => ({ id: x.id, title: x.title, owner: members.find((m) => m.id === x.owner_id)?.name || null, status: x.status, deadline: x.deadline || null })),
+      }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || t("aiError"));
+    minutesPlan = {
+      create: (j.create || []).map((x) => ({ ...x, keep: true, owner_id: byName(x.owner) })),
+      move: (j.move || []).filter((x) => tasks.some((tk) => tk.id === x.task_id)).map((x) => ({ ...x, keep: true })),
+      reassign: (j.reassign || []).filter((x) => tasks.some((tk) => tk.id === x.task_id)).map((x) => ({ ...x, keep: true, owner_id: byName(x.owner) })),
+    };
+    const n = minutesPlan.create.length + minutesPlan.move.length + minutesPlan.reassign.length;
+    if (!n) { $("#minutesStatus").textContent = t("minutesNone"); return; }
+    $("#minutesStatus").textContent = "";
+    renderMinutesPreview();
+    $("#minutesApply").classList.remove("hidden");
+  } catch (err) { $("#minutesStatus").textContent = err.message; }
+  finally { $("#minutesGo").disabled = false; }
+}
+function renderMinutesPreview() {
+  const statusLbl = { todo: t("colTodo"), doing: t("colDoing"), done: t("colDone") };
+  const row = (i, group, label) => `<label class="clRow"><input type="checkbox" data-min="${group}:${i}" ${minutesPlan[group][i].keep ? "checked" : ""} /><span>${label}</span></label>`;
+  let html = "";
+  minutesPlan.create.forEach((x, i) => html += row(i, "create", `+ ${esc(x.title)}${x.owner_id ? ` — ${esc(x.owner)}` : ""}`));
+  minutesPlan.move.forEach((x, i) => { const tk = tasks.find((y) => y.id === x.task_id); html += row(i, "move", `→ "${esc(tk?.title || "?")}" : ${statusLbl[x.status]}`); });
+  minutesPlan.reassign.forEach((x, i) => { const tk = tasks.find((y) => y.id === x.task_id); html += row(i, "reassign", `👤 "${esc(tk?.title || "?")}" → ${esc(x.owner || "?")}`); });
+  $("#minutesPreview").innerHTML = html || `<div class="empty">${t("minutesNone")}</div>`;
+}
+$("#minutesPreview").addEventListener("change", (e) => {
+  const el = e.target.closest("[data-min]"); if (!el || !minutesPlan) return;
+  const [group, i] = el.dataset.min.split(":");
+  minutesPlan[group][+i].keep = el.checked;
+});
+async function applyMinutes() {
+  if (!minutesPlan) return;
+  const b = writeBatch(fdb);
+  minutesPlan.create.filter((x) => x.keep).forEach((x, i) => b.set(doc(col(groupId, "tasks")), {
+    title: x.title, owner_id: x.owner_id || null, deadline: validDate(x.deadline), status: "todo",
+    created_at: new Date(Date.now() + i).toISOString(), updated_at: serverTimestamp(), updated_by: myOwner || null,
+  }));
+  minutesPlan.move.filter((x) => x.keep).forEach((x) => b.update(doc(col(groupId, "tasks"), x.task_id), { status: x.status, updated_at: serverTimestamp(), updated_by: myOwner || null }));
+  minutesPlan.reassign.filter((x) => x.keep && x.owner_id).forEach((x) => b.update(doc(col(groupId, "tasks"), x.task_id), { owner_id: x.owner_id, updated_at: serverTimestamp(), updated_by: myOwner || null }));
+  try { await b.commit(); } catch (err) { $("#minutesStatus").textContent = t("boardSaveErr") + err.message; return; }
+  $("#minutesDialog").close();
+  minutesPlan = null;
+  $("#minutesText").value = ""; $("#minutesPreview").innerHTML = ""; $("#minutesStatus").textContent = "";
+  $("#minutesApply").classList.add("hidden");
+  toast(t("minutesApplied"));
+  logActivity("created", "(from minutes)");
 }
 
 // ---------- Anonymous "I'm stuck" flag ----------
@@ -1982,6 +2055,9 @@ if (groupId) {
   $("#stuckBtn").onclick = openStuckDialog;
   $("#stuckSend").onclick = sendStuckSignal;
   watchStuckSignals();
+  $("#minutesBtn").onclick = () => { openDialogSel("#minutesDialog"); $("#minutesStatus").textContent = ""; };
+  $("#minutesGo").onclick = runMinutes;
+  $("#minutesApply").onclick = applyMinutes;
   $("#notifBtn").onclick = toggleNotifs;
   updateNotifBtn();
   // reminder poller: checks due/overdue/local reminders every 60s while the app is open
