@@ -3231,36 +3231,86 @@ $("#themeBtn").onclick = () => { lsSet("gk_theme", currentTheme() === "dark" ? "
 const TOUR_STEPS = [
   { sel: "#aiBtn", title: "tourT1", text: "tourD1" },
   { sel: "#shareBtn", title: "tourT2", text: "tourD2" },
-  { sel: ".col[data-status='todo'] article.task .go", title: "tourT3", text: "tourD3" },
+  { sel: ".col[data-status='todo'] article.task .go", title: "tourT3", text: "tourD3", fallback: ".col[data-status='todo'] article.task" },
   { sel: "#moreMenu > summary", title: "tourT4", text: "tourD4" },
   { sel: "#kakiBtn", title: "tourT5", text: "tourD5" },
 ];
-let tourIdx = 0;
+let tourIdx = 0, tourActive = false, tourListenersOn = false;
+
+// A valid target: in the DOM, rendered with a box, and not hidden.
+function tourFindTarget(step) {
+  for (const sel of [step.sel, step.fallback].filter(Boolean)) {
+    for (const el of document.querySelectorAll(sel)) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && el.offsetParent !== null && getComputedStyle(el).visibility !== "hidden") return el;
+    }
+  }
+  return null;
+}
+
+// Cut-out exactly around the target (+6px); tooltip beside it, flipping
+// above/below/left/right so it is always fully inside the viewport (12px margin).
+function tourLayout() {
+  const step = TOUR_STEPS[tourIdx] || {};
+  const target = tourFindTarget(step);
+  const hole = $("#tourHole"), tip = $("#tourTip");
+  if (!target || !hole || !tip) return;
+  const r = target.getBoundingClientRect();
+  const PAD = 6, MARGIN = 12, GAP = 12;
+  hole.style.left = (r.left - PAD) + "px";
+  hole.style.top = (r.top - PAD) + "px";
+  hole.style.width = (r.width + PAD * 2) + "px";
+  hole.style.height = (r.height + PAD * 2) + "px";
+
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  const vw = innerWidth, vh = innerHeight;
+  let left = r.left + r.width / 2 - tw / 2;   // preferred: below, centred
+  let top = r.bottom + PAD + GAP;
+  if (top + th > vh - MARGIN) top = r.top - PAD - GAP - th;          // no room below -> above
+  if (top < MARGIN) {                                                 // no room above either -> side
+    top = Math.max(MARGIN, Math.min(r.top, vh - MARGIN - th));
+    if (r.right + PAD + GAP + tw < vw - MARGIN) left = r.right + PAD + GAP;      // right
+    else if (r.left - PAD - GAP - tw > MARGIN) left = r.left - PAD - GAP - tw;   // left
+    else left = MARGIN;
+  }
+  left = Math.max(MARGIN, Math.min(left, vw - tw - MARGIN));
+  top = Math.max(MARGIN, Math.min(top, vh - th - MARGIN));
+  tip.style.left = left + "px";
+  tip.style.top = top + "px";
+}
+
 function tourShow(i) {
-  const step = TOUR_STEPS[i];
+  // skip steps whose target is missing or hidden
+  let step = TOUR_STEPS[i];
+  while (step && !tourFindTarget(step)) { i += 1; step = TOUR_STEPS[i]; }
   if (!step) return tourEnd();
   tourIdx = i;
-  const target = document.querySelector(step.sel);
+  const target = tourFindTarget(step);
   const overlay = $("#tourOverlay");
-  if (!target) { // target not on screen (e.g. no tasks yet) — describe it anyway, centered
-    $("#tourHole").style.cssText = "left:50%;top:40%;width:0;height:0";
-    $("#tourTip").style.cssText = "left:50%;top:50%;transform:translate(-50%,-50%)";
-  } else {
-    const r = target.getBoundingClientRect();
-    const hole = $("#tourHole");
-    hole.style.cssText = `left:${r.left - 6}px;top:${r.top - 6}px;width:${r.width + 12}px;height:${r.height + 12}px`;
-    // tooltip below (or above if no room)
-    const tip = $("#tourTip");
-    const below = r.bottom + 130 < innerHeight;
-    tip.style.cssText = `left:${Math.min(Math.max(12, r.left + r.width / 2 - 150), innerWidth - 312)}px;top:${below ? r.bottom + 16 : Math.max(12, r.top - 130)}px;transform:none`;
-    target.scrollIntoView({ block: "center", behavior: "smooth" });
-  }
   $("#tourTitle").textContent = `${i + 1}/${TOUR_STEPS.length} — ${t(step.title)}`;
   $("#tourText").textContent = t(step.text);
   $("#tourNext").textContent = i === TOUR_STEPS.length - 1 ? t("tourDone") : t("tourNext");
   overlay.classList.remove("hidden");
+  tourActive = true;
+  // scroll first, then measure once scrolling has settled
+  target.scrollIntoView({ block: "center", behavior: "smooth" });
+  requestAnimationFrame(function settle() {
+    const y = scrollY, x = scrollX;
+    requestAnimationFrame(() => {
+      const still = Math.abs(scrollY - y) <= 1 && Math.abs(scrollX - x) <= 1;
+      if (tourActive && !still) settle();   // scroll still animating — keep waiting
+      else if (tourActive) tourLayout();    // settled — position the box
+    });
+  });
+  if (!tourListenersOn) {
+    tourListenersOn = true;
+    window.addEventListener("resize", () => { if (tourActive) tourLayout(); });
+    window.addEventListener("scroll", () => { if (tourActive) tourLayout(); }, { passive: true });
+  }
+  $("#tourNext").focus(); // keyboard users land on the primary action immediately
 }
 function tourEnd() {
+  tourActive = false;
   $("#tourOverlay").classList.add("hidden");
   lsSet("gk_tour_seen", "1");
 }
@@ -3272,6 +3322,9 @@ function startTour(force) {
 }
 $("#tourNext").onclick = () => tourShow(tourIdx + 1);
 $("#tourSkip").onclick = tourEnd;
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && tourActive) { e.preventDefault(); tourEnd(); }
+});
 
 // ---------- First-paint measurement (lazy-loading verification) ----------
 // Logs startup timing to the console so before/after comparisons are possible.
