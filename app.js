@@ -2022,6 +2022,7 @@ $("#signInBtn2").onclick = doSignIn;
 $("#signOutBtn").onclick = () => signOut(auth);
 if (groupId) {
   $("#boardView").classList.remove("hidden");
+  $("#kakiBtn").classList.remove("hidden");
   if (viewOnly) {
     // Read-only share: hide everything that edits, generates or chats
     ["#taskForm", "#myTasksBtn", "#aiBtn", "#kakiBtn", "#editBoardBtn", "#contribBtn", "#healthBtn", "#moreMenu", "#shareBtn", "#stuckBtn", "#stuckBanner"].forEach((s) => $(s)?.classList.add("hidden"));
