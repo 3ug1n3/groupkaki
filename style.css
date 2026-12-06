@@ -165,9 +165,10 @@ textarea{resize:vertical}
 
 /* ---------- Toolbar ---------- */
 .toolbar{display:flex;flex-direction:column;gap:10px;margin-bottom:18px}
-.addTask{display:grid;grid-template-columns:minmax(200px,1fr) 140px 120px 130px auto;gap:8px;width:100%;background:var(--paper);
+.addTask{display:grid;grid-template-columns:minmax(200px,1fr) 140px 120px 150px auto;gap:8px;width:100%;background:var(--paper);
   border:1px solid var(--line);border-radius:999px;padding:6px;box-shadow:var(--shadow)}
 .addTask input,.addTask select{margin:0;border:0;background:transparent;border-radius:999px;padding:10px 14px;min-width:0}
+.addTask input[type=date]{padding:10px 8px}
 .addTask input:focus,.addTask select:focus{background:var(--soft);box-shadow:none}
 .addTask select,.addTask input[type=date]{border-left:1px solid var(--line);border-radius:0}
 .actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
