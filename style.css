@@ -164,13 +164,13 @@ textarea{resize:vertical}
 .countdown.late b{color:var(--margin);background:linear-gradient(transparent 52%,#FFD6DC 52% 92%,transparent 92%)}
 
 /* ---------- Toolbar ---------- */
-.toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
-.addTask{flex:1;min-width:280px;display:grid;grid-template-columns:1fr 150px 150px auto;gap:8px;background:var(--paper);
+.toolbar{display:flex;flex-direction:column;gap:10px;margin-bottom:18px}
+.addTask{display:grid;grid-template-columns:minmax(200px,1fr) 150px 150px auto;gap:8px;width:100%;background:var(--paper);
   border:1px solid var(--line);border-radius:999px;padding:6px;box-shadow:var(--shadow)}
-.addTask input,.addTask select{margin:0;border:0;background:transparent;border-radius:999px;padding:10px 14px}
+.addTask input,.addTask select{margin:0;border:0;background:transparent;border-radius:999px;padding:10px 14px;min-width:0}
 .addTask input:focus,.addTask select:focus{background:var(--soft);box-shadow:none}
 .addTask select,.addTask input[type=date]{border-left:1px solid var(--line);border-radius:0}
-.actions{display:flex;gap:8px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 #myTasksBtn.on{background:var(--hl-soft);border-color:var(--ink)}
 .pickList{display:flex;flex-wrap:wrap;gap:8px;padding:0 0 4px}
 
