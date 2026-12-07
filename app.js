@@ -1381,10 +1381,25 @@ function healthRows() {
     const mine = tasks.filter((x) => x.owner_id === m.id);
     const done = mine.filter((x) => x.status === "done").length;
     const overdue = mine.filter((x) => x.status !== "done" && x.deadline && daysUntil(x.deadline) < 0).length;
-    const touched = tasks.map((x) => x.updated_by === m.id ? toDate(x.updated_at) : null).filter(Boolean);
-    const lastActive = touched.length ? new Date(Math.max(...touched.map((d) => d.getTime()))) : null;
+    // last activity, three sources (updated_by is often missing on older writes):
+    // 1. tasks this member updated, 2. tasks they OWN (created/updated timestamps),
+    // 3. activity-log entries with their name
+    const stamps = [];
+    for (const x of tasks) {
+      if (x.updated_by === m.id && toDate(x.updated_at)) stamps.push(toDate(x.updated_at));
+      if (x.owner_id === m.id) {
+        if (toDate(x.updated_at)) stamps.push(toDate(x.updated_at));
+        if (x.created_at) { const c = new Date(x.created_at); if (!isNaN(c)) stamps.push(c); }
+      }
+    }
+    for (const a of activity) {
+      if (a.who && a.who === m.name && a.at) { const d = new Date(a.at); if (!isNaN(d)) stamps.push(d); }
+    }
+    const lastActive = stamps.length ? new Date(Math.max(...stamps.map((d) => d.getTime()))) : null;
     const inactiveDays = lastActive ? Math.floor((Date.now() - lastActive.getTime()) / 86400000) : null;
-    const flagged = (inactiveDays === null && tasks.length > 0) || (inactiveDays !== null && inactiveDays >= INACTIVE_DAYS) || overdue > 0;
+    // only flag "no activity" when the member truly has nothing: no tasks at all AND no log entries
+    const trulyInactive = !lastActive && mine.length === 0 && !activity.some((a) => a.who === m.name);
+    const flagged = trulyInactive || (inactiveDays !== null && inactiveDays >= INACTIVE_DAYS) || overdue > 0;
     return { m, assigned: mine.length, done, overdue, lastActive, inactiveDays, flagged };
   });
 }
