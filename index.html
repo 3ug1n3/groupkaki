@@ -517,6 +517,26 @@
     </form>
   </dialog>
 
+  <dialog id="remindDialog">
+    <form method="dialog">
+      <h2 data-i18n="remindMe">Remind me</h2>
+      <p id="remindTask" class="hint"></p>
+      <label><span data-i18n="remindWhenLbl">Remind me at</span>
+        <input id="remindWhen" type="datetime-local" />
+      </label>
+      <div class="quickPicks">
+        <button type="button" class="ghost small" data-rpick="1h" data-i18n="rp1h">In 1 hour</button>
+        <button type="button" class="ghost small" data-rpick="tonight" data-i18n="rptonight">Tonight 9pm</button>
+        <button type="button" class="ghost small" data-rpick="tomorrow" data-i18n="rptomorrow">Tomorrow 9am</button>
+      </div>
+      <p id="remindStatus" class="hint"></p>
+      <menu>
+        <button value="cancel" class="ghost" data-i18n="cancel">Cancel</button>
+        <button id="remindSet" type="button" data-i18n="remindSetBtn">Set reminder</button>
+      </menu>
+    </form>
+  </dialog>
+
   <dialog id="timeDialog">
     <form method="dialog">
       <h2 data-i18n="timeTitle">Track time</h2>

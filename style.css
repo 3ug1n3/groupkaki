@@ -409,6 +409,10 @@ dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:16px 
 .notesAI button{padding:7px 12px;font-size:14px;border-radius:999px}
 .notesAI.busy{opacity:.6;pointer-events:none}
 
+/* ---------- Remind me picker ---------- */
+.quickPicks{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 8px}
+#remindWhen{margin:0}
+
 /* ---------- Time tracking ---------- */
 .timeBig{font:800 34px/1 var(--display);text-align:center;background:var(--soft2);border-radius:var(--r-md);padding:16px;margin:10px 0}
 #timeToggle{width:100%;margin:6px 0}

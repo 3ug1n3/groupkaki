@@ -196,7 +196,8 @@ const STR = {
     notifOverdueT: "Overdue task", notifOverdueB: "is overdue. The group is waiting.",
     notifMovedT: "Your task moved", notifMovedB: "was moved to Doing.",
     notifRemindT: "Reminder", notifRemindB: "Your saved reminder",
-    remindMe: "Remind me", remindWhen: "When? (date and time, e.g. 2026-12-10 14:30)", remindBadTime: "Pick a time in the future.",
+    remindMe: "Remind me", remindWhenLbl: "Remind me at", remindBadTime: "Pick a time in the future.",
+    remindSetBtn: "Set reminder", rp1h: "In 1 hour", rptonight: "Tonight 9pm", rptomorrow: "Tomorrow 9am",
     remindSet: "OK — I'll remind you then.",
     moveUp: "Move up", moveDown: "Move down", taskCardHint: "Task card", skipToBoard: "Skip to board",
     simTitle: "Check parts don't overlap (plagiarism risk)", simHint: "Compares the saved parts with each other and flags sections that are too similar — catch it before the lecturer does.",
@@ -401,7 +402,8 @@ const STR = {
     notifOverdueT: "Tugasan lewat", notifOverdueB: "sudah lewat. Kumpulan menunggu.",
     notifMovedT: "Tugasan anda bergerak", notifMovedB: "dipindah ke Sedang buat.",
     notifRemindT: "Peringatan", notifRemindB: "Peringatan yang anda simpan",
-    remindMe: "Ingatkan saya", remindWhen: "Bila? (tarikh dan masa, cth. 2026-12-10 14:30)", remindBadTime: "Pilih masa pada masa hadapan.",
+    remindMe: "Ingatkan saya", remindWhenLbl: "Ingatkan saya pada", remindBadTime: "Pilih masa pada masa hadapan.",
+    remindSetBtn: "Tetapkan peringatan", rp1h: "Dalam 1 jam", rptonight: "Malam ini 9 malam", rptomorrow: "Esok 9 pagi",
     remindSet: "OK — saya akan ingatkan anda ketika itu.",
     moveUp: "Naikkan", moveDown: "Turunkan", taskCardHint: "Kad tugasan", skipToBoard: "Langkau ke papan",
     simTitle: "Semak bahagian tak bertindih (risiko plagiarisme)", simHint: "Bandingkan bahagian yang disimpan antara satu sama lain dan tandakan seksyen yang terlalu serupa — kesan sebelum pensyarah.",
@@ -2844,18 +2846,38 @@ function checkReminders(force) {
     delete rems[taskId]; saveReminders(rems);
   }
 }
+let remindTaskId = null;
+const toLocalInput = (d) => {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
 function setTaskReminder(taskId) {
   const task = tasks.find((x) => x.id === taskId);
   if (!task) return;
-  const when = prompt(t("remindWhen"), new Date(Date.now() + 3600000).toISOString().slice(0, 16));
-  if (!when) return;
-  const at = new Date(when);
-  if (isNaN(at) || at <= new Date()) { toast(t("remindBadTime")); return; }
-  const rems = remindersFor();
-  rems[taskId] = at.toISOString();
-  saveReminders(rems);
-  toast(t("remindSet"));
+  remindTaskId = taskId;
+  $("#remindTask").textContent = `"${task.title}"`;
+  $("#remindStatus").textContent = "";
+  $("#remindWhen").value = toLocalInput(new Date(Date.now() + 3600000)); // default: 1 hour from now
+  openDialogSel("#remindDialog");
 }
+function remindQuickPick(kind) {
+  const d = new Date();
+  if (kind === "1h") d.setHours(d.getHours() + 1);
+  else if (kind === "tonight") { d.setHours(21, 0, 0, 0); if (d <= new Date()) d.setDate(d.getDate() + 1); }
+  else if (kind === "tomorrow") { d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); }
+  $("#remindWhen").value = toLocalInput(d);
+}
+async function remindConfirm() {
+  const at = new Date($("#remindWhen").value);
+  if (isNaN(at) || at <= new Date()) { $("#remindStatus").textContent = t("remindBadTime"); return; }
+  const rems = remindersFor();
+  rems[remindTaskId] = at.toISOString();
+  saveReminders(rems);
+  $("#remindDialog").close();
+  toast(t("remindSet"));
+  checkReminders(true);
+}
+document.querySelectorAll("[data-rpick]").forEach((b) => { b.onclick = () => remindQuickPick(b.dataset.rpick); });
 // Someone moved MY task: fire once per activity row (uses the newest activity entries)
 let lastActivitySeen = "";
 function watchMyTasksMoved() {
@@ -3417,6 +3439,7 @@ if (groupId) {
   $("#msAdd").onclick = addMilestone;
   $("#msList").addEventListener("click", (e) => { const del = e.target.closest("[data-ms-del]"); if (del) delMilestone(del.dataset.msDel); });
   $("#milestoneBar").addEventListener("click", (e) => { const chip = e.target.closest(".msChip"); if (chip) { showView("timeline"); } });
+  $("#remindSet").onclick = remindConfirm;
   $("#timeToggle").onclick = toggleTimer;
   $("#timeAdd").onclick = addManualTime;
   $("#dupBoardBtn").onclick = duplicateBoard;
