@@ -3103,6 +3103,27 @@ function boardJSON() {
     progress: notDone.length || tasks.length ? `${tasks.length - notDone.length}/${tasks.length} done` : "no tasks",
   };
 }
+// Safe minimal markdown for Kaki answers: escape first, then **bold**, *italic*, "- " bullets, line breaks.
+function kakiMd(text) {
+  const lines = esc(text).split("\n");
+  let out = "", inList = false;
+  const fmt = (s) => s
+    .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+    .replace(/(?<![\w*])\*([^*\s][^*]*)\*(?![\w*])/g, "<i>$1</i>");
+  for (const line of lines) {
+    const li = line.match(/^[\-•]\s+(.*)$/);
+    if (li) {
+      if (!inList) { out += "<ul>"; inList = true; }
+      out += `<li>${fmt(li[1])}</li>`;
+    } else {
+      if (inList) { out += "</ul>"; inList = false; }
+      if (line.trim()) out += `<p>${fmt(line)}</p>`;
+    }
+  }
+  if (inList) out += "</ul>";
+  return out || "<p></p>";
+}
+
 function kakiBubble(text, who) {
   const el = document.createElement("div");
   el.className = "kakiMsg " + who;
@@ -3139,7 +3160,8 @@ async function askKaki(q) {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || t("kakiErr"));
     const answer = j.answer || t("kakiErr");
-    thinking.textContent = answer;
+    thinking.classList.remove("kakiThinking");
+    thinking.innerHTML = kakiMd(answer);
     kakiHistory.push({ role: "assistant", content: answer });
   } catch (err) {
     thinking.textContent = err.message || t("kakiErr");
