@@ -2756,7 +2756,8 @@ function openDialogSel(sel) {
 // Task cards: Enter opens the ••• menu (the only keyboard-reachable per-card action cluster),
 // arrow keys move between cards.
 document.addEventListener("keydown", (e) => {
-  if (e.target.matches("input,textarea,select,[contenteditable]")) return;
+  // the target can be document/window (e.g. Ctrl+K right after a button click), not just Elements
+  if (!(e.target instanceof Element) || e.target.matches("input,textarea,select,[contenteditable]")) return;
   const card = e.target.closest?.("article.task");
   if (card) {
     if (e.key === "Enter" || e.key === " ") {
