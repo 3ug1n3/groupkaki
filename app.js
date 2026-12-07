@@ -2582,15 +2582,19 @@ async function openChecklist(taskId, regen) {
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || t("aiError"));
       const items = j.steps.map((text) => ({ text, done: false }));
+      // Save even if the dialog was closed while the AI was thinking —
+      // the result is never lost, and the toast confirms it landed.
       await updateDoc(doc(col(groupId, "tasks"), taskId), { checklist: items, updated_at: serverTimestamp(), updated_by: myOwner || null });
       task.checklist = items;
       toast(t("checklistReady"));
     } catch (err) {
+      // surface errors both in the dialog (if open) and as a toast (if closed)
       $("#checklistStatus").textContent = err.message;
+      if (!$("#checklistDialog").open) toast(err.message);
       return;
     } finally { $("#checklistRedo").disabled = false; }
   } else openDialogSel("#checklistDialog");
-  renderChecklist(task.checklist);
+  if ($("#checklistDialog").open) renderChecklist(task.checklist);
 }
 async function toggleChecklistItem(i, checked) {
   const task = tasks.find((x) => x.id === clTaskId);
