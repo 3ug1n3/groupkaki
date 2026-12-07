@@ -593,6 +593,12 @@ dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:16px 
 .simRow.mid{background:var(--warn-soft)}.simRow.mid b{color:var(--warn-ink)}
 .simRow.bad{background:var(--danger-soft)}.simRow.bad b{color:var(--danger-ink)}
 
+/* ---------- Report empty state ---------- */
+.rpEmpty{padding:18px 4px;text-align:center}
+.rpEmpty b{font:800 16px var(--display);display:block;margin-bottom:10px}
+.rpEmpty p{color:var(--ink2);font-size:14px;margin:6px 0;text-align:left}
+.rpEmpty .small{margin-top:14px}
+
 /* ---------- Rubric results ---------- */
 #rubricWrap{margin:10px 0}
 #rubricWrap textarea{margin:6px 0}

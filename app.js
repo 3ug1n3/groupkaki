@@ -159,6 +159,10 @@ const STR = {
     reportSmoothLbl: "Let AI smooth the transitions", reportDownload: "Download .docx", reportNone: "No saved parts yet. Use 'Check my work' → 'Save as my part' first.",
     reportPickOne: "Tick at least one part.", reportBuilding: "Building the document…",
     reportSmoothFail: "AI transitions skipped (report still builds).", reportDone: "Report downloaded",
+    rpEmptyTitle: "No saved parts yet",
+    rpEmptyStep1: "1. Open a task and use “Check my work” to upload your part of the report.",
+    rpEmptyStep2: "2. Press “Save as my part” — then come back here and build the final .docx.",
+    rpEmptyGo: "Start step 1 on a task",
     reportContents: "Contents", reportAppendix: "Appendix: Contribution", due: "Due date",
     reportColMember: "Member", reportColTasks: "Tasks assigned", reportColDone: "Tasks done",
     installApp: "Install app", installDone: "GroupKaki installed 🎉",
@@ -365,6 +369,10 @@ const STR = {
     reportSmoothLbl: "Biar AI haluskan peralihan", reportDownload: "Muat turun .docx", reportNone: "Belum ada bahagian disimpan. Guna 'Semak kerja saya' → 'Simpan sebagai bahagian saya' dahulu.",
     reportPickOne: "Tanda sekurang-kurangnya satu bahagian.", reportBuilding: "Membina dokumen…",
     reportSmoothFail: "Peralihan AI dilangkau (laporan tetap dibina).", reportDone: "Laporan dimuat turun",
+    rpEmptyTitle: "Belum ada bahagian disimpan",
+    rpEmptyStep1: "1. Buka satu tugasan dan guna “Semak kerja saya” untuk muat naik bahagian anda.",
+    rpEmptyStep2: "2. Tekan “Simpan sebagai bahagian saya” — kemudian kembali sini dan bina .docx akhir.",
+    rpEmptyGo: "Mula langkah 1 pada satu tugasan",
     reportContents: "Kandungan", reportAppendix: "Lampiran: Sumbangan", due: "Tarikh akhir",
     reportColMember: "Ahli", reportColTasks: "Tugasan diberi", reportColDone: "Tugasan siap",
     installApp: "Pasang aplikasi", installDone: "GroupKaki dipasang 🎉",
@@ -1375,7 +1383,22 @@ function sendNudge() {
 let reportParts = []; // [{id, include, title, owner, text, updated}]
 function openReport() {
   const withParts = tasks.filter((x) => x.part_text);
-  if (!withParts.length) { toast(t("reportNone")); return; }
+  if (!withParts.length) {
+    // friendly empty state instead of a dead-end toast: explain the 2 steps,
+    // and jump straight into "Check my work" on one of my open tasks
+    const mine = tasks.filter((x) => x.status !== "done" && (x.owner_id === myOwner || !myOwner));
+    const first = mine[0] || tasks[0];
+    $("#reportParts").innerHTML = `<div class="rpEmpty">
+      <b>${t("rpEmptyTitle")}</b>
+      <p>${t("rpEmptyStep1")}</p>
+      <p>${t("rpEmptyStep2")}</p>
+      ${first ? `<button id="rpEmptyGo" type="button" class="small">${t("rpEmptyGo")} — "${esc(first.title.slice(0, 40))}${first.title.length > 40 ? "…" : ""}"</button>` : ""}
+    </div>`;
+    $("#reportStatus").textContent = "";
+    openDialogSel("#reportDialog");
+    $("#rpEmptyGo")?.addEventListener("click", () => { $("#reportDialog").close(); openCheck(first.id); });
+    return;
+  }
   reportParts = withParts
     .sort((a, b) => String(a.created_at || "").localeCompare(String(b.created_at || "")))
     .map((x) => ({ id: x.id, include: true, title: x.title, owner: members.find((m) => m.id === x.owner_id)?.name || null, text: x.part_text, updated: x.part_updated_at || null, name: x.part_name || "" }));
