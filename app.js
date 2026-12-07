@@ -799,7 +799,6 @@ async function loadBoard() {
     clearTimeout(giveUp);
     document.body.classList.remove("boardLoading");
     bar?.classList.add("hidden");
-    render(); updateSetup(); updateAllDone();
   };
   // 8s watchdog: a stalled Firestore listen or getDoc shows "tap to retry" instead of spinning forever
   const giveUp = setTimeout(() => {
@@ -826,7 +825,10 @@ async function loadBoard() {
     unsubs.push(onSnapshot(query(col(groupId, "tasks"), orderBy("created_at")), (snap) => {
       tasks = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       boardLoaded = true; // first snapshot received: tasks.length 0 is now a real answer
-      finish();
+      finish();           // one-time: clears the loading state once both sides arrived
+      // EVERY snapshot re-renders — live updates must never need a reload.
+      // (Before the group doc arrives, members/groupName are empty, so hold the paint.)
+      if (metaReady) { render(); updateSetup(); updateAllDone(); }
     }, fail));
   unsubs.push(onSnapshot(query(col(groupId, "activity"), orderBy("at", "desc")), (snap) => {
     activity = snap.docs.map((d) => d.data());
@@ -860,7 +862,8 @@ async function loadBoard() {
     myOwner = savedMe && members.some((x) => x.id === savedMe) ? savedMe : null;
     updateMyTasksBtn();
     metaReady = true;
-    finish(); // covers tasks-arrived-first; no-op if finish already ran
+    finish(); // one-time: clears loading state
+    if (boardLoaded) { render(); updateSetup(); updateAllDone(); } // meta arrived last: paint now
     showColTab(document.querySelector("#colTabs .tab.on")?.dataset.tab || "todo"); // mobile tabs start on the current tab
     setTimeout(() => startTour(false), 800); // first-visit spotlight tour
     watchComments();
