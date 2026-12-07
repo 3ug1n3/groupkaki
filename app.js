@@ -167,6 +167,11 @@ const STR = {
     reportColMember: "Member", reportColTasks: "Tasks assigned", reportColDone: "Tasks done",
     installApp: "Install app", installDone: "GroupKaki installed 🎉",
     labelTemplate: "Start from template", tplBlank: "Blank board — I'll add tasks myself",
+    cfFileLbl: "Assignment file (optional)", cfDropTitle: "Drop the assignment brief here",
+    cfDropSub: "PDF, Word (.docx) or text — AI splits it into tasks for everyone",
+    cfReadingMeta: "Reading the brief… (name, subject, due date fill in below)", cfFileReady: "Ready — fields below are filled from the brief; edit as you like",
+    cfTemplateLink: "No file? Start from a template", cfFromCreate: "Assignment brief (uploaded)",
+    cfSplitting: "splitting into tasks…",
     tplReport: "Written report", tplSlides: "Presentation + slides", tplLab: "Lab report", tplCase: "Case study", tplCode: "Programming project",
     recentActivity: "Recent activity", actEmpty: "Nothing yet. Things your group does will show up here.",
     allDoneText: "All done — submit it and go makan.",
@@ -377,6 +382,11 @@ const STR = {
     reportColMember: "Ahli", reportColTasks: "Tugasan diberi", reportColDone: "Tugasan siap",
     installApp: "Pasang aplikasi", installDone: "GroupKaki dipasang 🎉",
     labelTemplate: "Mula dengan templat", tplBlank: "Papan kosong — saya tambah tugasan sendiri",
+    cfFileLbl: "Fail tugasan (pilihan)", cfDropTitle: "Seret soalan tugasan ke sini",
+    cfDropSub: "PDF, Word (.docx) atau teks — AI bahagikannya kepada tugasan untuk semua",
+    cfReadingMeta: "Membaca soalan… (nama, kod subjek, tarikh akhir diisi di bawah)", cfFileReady: "Sedia — medan di bawah diisi dari soalan; sunting ikut suka",
+    cfTemplateLink: "Tiada fail? Mula dengan templat", cfFromCreate: "Soalan tugasan (dimuat naik)",
+    cfSplitting: "bahagikan kepada tugasan…",
     tplReport: "Laporan bertulis", tplSlides: "Persembahan + slaid", tplLab: "Laporan makmal", tplCase: "Kajian kes", tplCode: "Projek pengaturcaraan",
     recentActivity: "Aktiviti terkini", actEmpty: "Belum ada apa-apa. Perkara yang kumpulan anda buat akan muncul di sini.",
     allDoneText: "Semua dah siap — hantar dan pergi makan.",
@@ -772,17 +782,54 @@ function templateTasks(key, names, due) {
     return { title: item.title, owner: i % n, deadline: [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-") };
   });
 }
+// ---------- New-board file upload + AI auto-fill ----------
+let createFileText = "";
+async function onCreateFilePicked(file) {
+  if (!file) return;
+  $("#createDropTitle").textContent = t("readingFile") + " " + file.name + "…";
+  $("#createGo").disabled = true;
+  try {
+    createFileText = (await readFile(file)).replace(/\s+\n/g, "\n").trim();
+    if (createFileText.length < 40) throw new Error(t("aiNoText"));
+    $("#createDrop").classList.add("has");
+    $("#createDropTitle").textContent = file.name;
+    $("#createDropSub").textContent = t("cfReadingMeta");
+    // AI fills in the name / subject / due date from the brief; the user can still edit
+    const r = await fetch("/api/breakdown", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "meta", text: createFileText.slice(0, 6000) }),
+    });
+    const j = await r.json().catch(() => ({}));
+    const form = $("#createForm");
+    if (r.ok && j.name) form.name.value = j.name;
+    if (r.ok && j.subject) form.subject.value = j.subject;
+    if (r.ok && j.due) form.due_date.value = j.due;
+    $("#createDropSub").textContent = t("cfFileReady");
+  } catch (err) {
+    createFileText = "";
+    $("#createDrop").classList.remove("has");
+    $("#createDropTitle").textContent = t("cfDropTitle");
+    $("#createDropSub").textContent = err.message;
+  } finally { $("#createGo").disabled = false; }
+}
+
 async function createGroup(e) {
   e.preventDefault();
   const f = new FormData(e.target);
+  const btn = $("#createGo");
+  const useFile = createFileText.length >= 40;
+  btn.disabled = true;
   try {
-    const g = await addDoc(collection(fdb, "groups"), { name: f.get("name"), subject: f.get("subject"), due_date: f.get("due_date"), created_at: now() });
+    const g = await addDoc(collection(fdb, "groups"), {
+      name: f.get("name"), subject: f.get("subject"), due_date: f.get("due_date"), created_at: now(),
+      ...(useFile ? { brief_text: createFileText.slice(0, 24000) } : {}),
+    });
     const names = f.get("members").split("\n").map((n) => n.trim()).filter(Boolean);
     const b = writeBatch(fdb);
     // Pre-generate member doc ids so template tasks can reference them in the same batch
     const memberIds = names.map(() => doc(col(g.id, "members")).id);
     names.forEach((name, i) => b.set(doc(fdb, "groups", g.id, "members", memberIds[i]), { name, order: i }));
-    const tpl = templateTasks($("#templateSelect").value, names, f.get("due_date"));
+    const tpl = useFile ? [] : templateTasks($("#templateSelect").value, names, f.get("due_date"));
     tpl.forEach((item, i) => b.set(doc(col(g.id, "tasks")), {
       title: item.title, owner_id: memberIds[item.owner] || null, deadline: item.deadline,
       status: "todo", created_at: new Date(Date.now() + i).toISOString(), updated_at: serverTimestamp(), updated_by: null,
@@ -790,8 +837,12 @@ async function createGroup(e) {
     await b.commit();
     await rememberBoard(g.id, f.get("name"), f.get("subject"), f.get("due_date"));
     lsSet("gk_setup_" + g.id, "show");
+    if (useFile) {
+      // stash the brief so the board page runs the AI split immediately after landing
+      lsSet("gk_psplit_" + g.id, createFileText.slice(0, 24000));
+    }
     location.href = `?g=${g.id}`;
-  } catch (err) { alert(err.message); }
+  } catch (err) { alert(err.message); btn.disabled = false; }
 }
 
 // ---------- Board ----------
@@ -880,6 +931,12 @@ async function loadBoard() {
     watchNotes();
     watchMilestones();
     applyFiltersUI();
+    // A file was uploaded on the create form: run the AI split now, preview open.
+    const pendingSplit = lsGet("gk_psplit_" + groupId);
+    if (pendingSplit && !viewOnly) {
+      lsSet("gk_psplit_" + groupId, ""); // one-shot
+      setTimeout(() => runPendingSplit(pendingSplit), 400);
+    }
     rememberBoard(groupId, g.name, g.subject, g.due_date);
   } catch (e) {
     fail();
@@ -1188,6 +1245,15 @@ async function onFilePicked(file) {
     $("#dropTitle").textContent = t("dropTitle");
     $("#dropSub").textContent = err.message;
   }
+}
+
+async function runPendingSplit(text) {
+  aiFileText = text;
+  openDialogSel("#aiDialog");
+  $("#drop").classList.add("has");
+  $("#dropTitle").textContent = t("cfFromCreate");
+  $("#dropSub").textContent = t("cfSplitting");
+  await aiGenerate();
 }
 
 async function aiGenerate() {
@@ -3554,6 +3620,11 @@ if (groupId) {
   $("#createView").classList.remove("hidden");
   $("#boardList").addEventListener("click", (e) => { const b = e.target.closest("[data-forget]"); if (b) forgetBoard(b.dataset.forget); });
   $("#createForm").addEventListener("submit", createGroup);
+  $("#createFile").addEventListener("change", (e) => onCreateFilePicked(e.target.files[0]));
+  ["dragover", "dragleave", "drop"].forEach((ev) => $("#createDrop").addEventListener(ev, (e) => {
+    e.preventDefault(); $("#createDrop").classList.toggle("over", ev === "dragover");
+    if (ev === "drop") onCreateFilePicked(e.dataTransfer.files[0]);
+  }));
   $("#demoBtn").onclick = createDemoBoard;
   renderMyWork();
 }

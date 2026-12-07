@@ -134,7 +134,21 @@
       </section>
       <form id="createForm" class="card">
         <h2 data-i18n="newBoard">New board</h2>
-        <label><span data-i18n="labelTemplate">Start from template</span>
+        <label><span data-i18n="cfFileLbl">Assignment file (optional)</span>
+          <label class="drop" id="createDrop">
+            <input type="file" id="createFile" accept=".pdf,.docx,.txt" />
+            <b id="createDropTitle" data-i18n="cfDropTitle">Drop the assignment brief here</b>
+            <small id="createDropSub" data-i18n="cfDropSub">PDF, Word (.docx) or text — AI splits it into tasks for everyone</small>
+          </label>
+        </label>
+        <label><span data-i18n="labelName">Assignment name</span><input name="name" required placeholder="e.g. IoT Smart Home Report" data-i18n-ph="phName" /></label>
+        <div class="two">
+          <label><span data-i18n="labelSubject">Subject code</span><input name="subject" placeholder="UCCG1003" /></label>
+          <label><span data-i18n="labelDue">Due date</span><input name="due_date" type="date" required /></label>
+        </div>
+        <label><span data-i18n="labelMembers">Group members</span> <small data-i18n="onePerLine">one name per line</small><textarea name="members" rows="4" required placeholder="Eugine&#10;Ali&#10;Mei Ling"></textarea></label>
+        <details id="templateWrap" class="pasteAlt">
+          <summary data-i18n="cfTemplateLink">No file? Start from a template</summary>
           <select id="templateSelect">
             <option value="" data-i18n="tplBlank">Blank board — I'll add tasks myself</option>
             <option value="report" data-i18n="tplReport">Written report</option>
@@ -143,14 +157,8 @@
             <option value="case" data-i18n="tplCase">Case study</option>
             <option value="code" data-i18n="tplCode">Programming project</option>
           </select>
-        </label>
-        <label><span data-i18n="labelName">Assignment name</span><input name="name" required placeholder="e.g. IoT Smart Home Report" data-i18n-ph="phName" /></label>
-        <div class="two">
-          <label><span data-i18n="labelSubject">Subject code</span><input name="subject" placeholder="UCCG1003" /></label>
-          <label><span data-i18n="labelDue">Due date</span><input name="due_date" type="date" required /></label>
-        </div>
-        <label><span data-i18n="labelMembers">Group members</span> <small data-i18n="onePerLine">one name per line</small><textarea name="members" rows="4" required placeholder="Eugine&#10;Ali&#10;Mei Ling"></textarea></label>
-        <button type="submit" class="wide" data-i18n="createBoard">Create board</button>
+        </details>
+        <button type="submit" class="wide" id="createGo" data-i18n="createBoard">Create board</button>
       </form>
     </section>
   </main>

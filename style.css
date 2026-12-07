@@ -404,6 +404,11 @@ dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:16px 
   .listTable td:nth-child(4){display:none}
 }
 
+/* ---------- New board form: file drop + template link ---------- */
+#createDrop{margin:6px 0 2px}
+#templateWrap{margin:10px 0}
+#templateWrap select{margin:6px 0 0}
+
 /* ---------- AI helper bar in notes ---------- */
 .notesAI{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 0}
 .notesAI button{padding:7px 12px;font-size:14px;border-radius:999px}

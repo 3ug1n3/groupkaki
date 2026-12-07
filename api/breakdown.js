@@ -309,6 +309,29 @@ ${text.slice(0, 4000)}`;
   }
 }
 
+// mode:"meta" — extract board details (assignment name, subject code, due date) from an uploaded brief.
+async function extractMeta(req, res, text, lang) {
+  const prompt = `You read the first page of a Malaysian university assignment brief and extract three details.
+Language for your reply does not matter — copy the assignment's own wording.
+1. "name": the assignment title as a short label (max 8 words). Use the clearest title on the page, not the university name.
+2. "subject": the subject/course code (e.g. UCCG1003). "" if not found.
+3. "due": the submission date as YYYY-MM-DD. "" if no date is found. If the year is missing, assume the current year.
+Return ONLY JSON: {"name":"...","subject":"...","due":""}
+
+BRIEF:
+${text.slice(0, 6000)}`;
+
+  try {
+    const out = await askILMU([{ role: "user", content: prompt }], 0.1);
+    const json = firstJSON(out);
+    const due = /^\d{4}-\d{2}-\d{2}$/.test(String(json.due)) ? json.due : "";
+    res.status(200).json({ name: String(json.name || "").slice(0, 80).trim(), subject: String(json.subject || "").slice(0, 16).trim(), due });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "AI could not read the assignment details. You can still fill them in yourself." });
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
   const { mode } = req.body || {};
@@ -370,6 +393,12 @@ export default async function handler(req, res) {
     const { action, text, lang = "en" } = req.body || {};
     if (!text) return res.status(400).json({ error: "No text" });
     return notesHelper(req, res, action, text, lang);
+  }
+
+  if (mode === "meta") {
+    const { text, lang = "en" } = req.body || {};
+    if (!text) return res.status(400).json({ error: "No text" });
+    return extractMeta(req, res, text, lang);
   }
 
   const { text, members = [], today } = req.body || {};
