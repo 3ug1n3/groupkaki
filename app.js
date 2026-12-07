@@ -570,6 +570,9 @@ async function detectMyName(boards) {
   const googleName = (user?.displayName || "").trim();
   const candidates = [];
   if (googleName) candidates.push({ name: googleName.toLowerCase(), first: first(googleName) });
+  // students often go by their email handle — try it as a secondary candidate
+  const emailHandle = (user?.email || "").split("@")[0];
+  if (emailHandle) candidates.push({ name: emailHandle.toLowerCase(), first: first(emailHandle) });
   // My-tasks picks across boards: "gk_me_<id>" stores the member id; resolve it to a name
   for (const b of boards.slice(0, 6)) {
     const picked = lsGet("gk_me_" + b.id);
@@ -608,6 +611,9 @@ async function renderMyWork() {
   // Auto-detect: no stored name yet — try the Google display name first, then the
   // member I picked under My tasks on any remembered board. Only ask if neither matches.
   if (!identity) {
+    // wait for the lazy auth module: the Google display name is the strongest signal
+    // and `user` is null until it finishes loading
+    await authReady.catch(() => {});
     identity = await detectMyName(boards);
     if (identity) lsSet("gk_mywork_name", identity);
   }
